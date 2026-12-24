@@ -1,5 +1,5 @@
 from backend.app.database import Base, engine
-from backend.app.models import Restaurant, Dish
+from backend.app.models import Restaurant, Dish, User
 
 
 def init_db():

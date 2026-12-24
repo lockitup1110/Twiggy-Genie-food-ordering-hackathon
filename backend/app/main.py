@@ -1,3 +1,15 @@
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from backend.app.database import get_db
+
+from backend.app.schemas import (
+    EvalTokenRequest,
+    EvalTokenResponse
+)
+
+from backend.app.auth import create_eval_user
+
 from fastapi import FastAPI
 
 # Initialize the FastAPI application
@@ -24,3 +36,16 @@ def health_check():
         "status": "healthy",
         "service": "twiggy-genie-backend"
     }
+@app.post(
+    "/api/eval/token",
+    response_model=EvalTokenResponse,
+    tags=["Authentication"]
+)
+def issue_eval_token(
+    profile: EvalTokenRequest,
+    db: Session = Depends(get_db)
+):
+
+    token = create_eval_user(profile, db)
+
+    return {"token": token}

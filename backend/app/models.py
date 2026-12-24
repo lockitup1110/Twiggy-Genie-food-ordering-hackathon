@@ -1,3 +1,9 @@
+import uuid
+
+from sqlalchemy import DateTime, func
+from sqlalchemy.dialects.postgresql import UUID
+
+
 from sqlalchemy import (
     Column,
     String,
@@ -95,5 +101,54 @@ class Dish(Base):
         CheckConstraint(
             "veg_type IN ('veg', 'egg', 'nonveg')",
             name="valid_veg_type"
+        ),
+    )
+
+    # ==========================================
+# USER MODEL
+# ==========================================
+
+class User(Base):
+
+    __tablename__ = "users"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+
+    diet = Column(String, nullable=False)
+
+    allergens = Column(
+        JSONB,
+        nullable=False,
+        default=list
+    )
+
+    city = Column(String, nullable=False)
+
+    budget = Column(Numeric(10, 2), nullable=False)
+
+    token_hash = Column(
+        String(64),
+        nullable=False,
+        unique=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "diet IN ('veg', 'jain', 'eggetarian', 'nonveg')",
+            name="valid_user_diet"
+        ),
+        CheckConstraint(
+            "budget > 0",
+            name="valid_user_budget"
         ),
     )
