@@ -1,0 +1,99 @@
+from sqlalchemy import (
+    Column,
+    String,
+    Integer,
+    Float,
+    Boolean,
+    Text,
+    Numeric,
+    ForeignKey,
+    CheckConstraint
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import relationship
+
+from backend.app.database import Base
+
+
+# ==========================================
+# RESTAURANT MODEL
+# ==========================================
+
+class Restaurant(Base):
+
+    __tablename__ = "restaurants"
+
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    city = Column(String, nullable=False, index=True)
+    cuisine = Column(String, nullable=False, index=True)
+    description = Column(Text, nullable=False)
+
+    lat = Column(Float, nullable=False)
+    lng = Column(Float, nullable=False)
+
+    rating = Column(Float, nullable=False)
+    open_hours = Column(String, nullable=False)
+    is_open = Column(Boolean, nullable=False)
+    price_band = Column(Integer, nullable=False)
+
+    # One restaurant can have many dishes
+    dishes = relationship(
+        "Dish",
+        back_populates="restaurant"
+    )
+
+
+# ==========================================
+# DISH MODEL
+# ==========================================
+
+class Dish(Base):
+
+    __tablename__ = "dishes"
+
+    id = Column(String, primary_key=True)
+
+    restaurant_id = Column(
+        String,
+        ForeignKey("restaurants.id"),
+        nullable=False,
+        index=True
+    )
+
+    name = Column(String, nullable=False)
+    veg_type = Column(String, nullable=False, index=True)
+    jain_friendly = Column(Boolean, nullable=False)
+    spice_level = Column(Integer, nullable=False)
+
+    allergens = Column(
+        JSONB,
+        nullable=False,
+        default=list
+    )
+
+    price = Column(Numeric(10, 2), nullable=False)
+    prep_minutes = Column(Integer, nullable=False)
+    rating = Column(Float, nullable=False)
+
+    # Each dish belongs to one restaurant
+    restaurant = relationship(
+        "Restaurant",
+        back_populates="dishes"
+    )
+
+    # Database-level validation
+    __table_args__ = (
+        CheckConstraint(
+            "price >= 0",
+            name="valid_dish_price"
+        ),
+        CheckConstraint(
+            "prep_minutes >= 0",
+            name="valid_prep_time"
+        ),
+        CheckConstraint(
+            "veg_type IN ('veg', 'egg', 'nonveg')",
+            name="valid_veg_type"
+        ),
+    )
