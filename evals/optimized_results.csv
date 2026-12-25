@@ -1,0 +1,6 @@
+﻿id,text,execution_status,evaluation_status,tool_call_count,input_tokens,output_tokens,latency_ms,wall_time_ms,error
+1,"order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",completed,pending,8,24067,161,37371.31,40841.83,
+2,get me a light jain lunch,completed,pending,5,12086,192,25598.06,26926.67,
+3,I want prawn curry,completed,pending,2,4206,109,20501.75,22001.8,
+4,something nice,completed,pending,2,6018,195,16198.42,17544.3,
+5,order 10 paneer biryanis for the office,completed,pending,4,9163,216,31822.14,33286.72,

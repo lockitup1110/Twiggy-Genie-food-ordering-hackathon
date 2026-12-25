@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.models import Restaurant, Dish, User
 from backend.app.safety import validate_dish
+from backend.app.pricing import DELIVERY_FEE
 
 
 # Search restaurants based on user preferences
