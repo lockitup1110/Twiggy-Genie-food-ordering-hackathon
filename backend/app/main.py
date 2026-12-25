@@ -1,3 +1,10 @@
+from backend.app.schemas import AddToCartRequest
+
+from backend.app.cart_service import (
+    add_to_cart,
+    view_cart
+)
+
 from fastapi import Query
 from typing import Optional
 
@@ -96,3 +103,32 @@ def restaurant_menu(
         user=user,
         restaurant_id=restaurant_id
     )
+
+
+
+
+
+# Add dish to cart
+@app.post("/api/cart/add")
+def add_cart_item(
+    request: AddToCartRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return add_to_cart(
+        db,
+        user,
+        request.dish_id,
+        request.quantity
+    )
+
+
+# View user's cart
+@app.get("/api/cart")
+def get_user_cart(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return view_cart(db, user)

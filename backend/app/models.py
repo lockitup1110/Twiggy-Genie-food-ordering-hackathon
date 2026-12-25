@@ -1,5 +1,5 @@
 import uuid
-
+from sqlalchemy import UniqueConstraint
 from sqlalchemy import DateTime, func
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -150,5 +150,84 @@ class User(Base):
         CheckConstraint(
             "budget > 0",
             name="valid_user_budget"
+        ),
+    )
+
+    # CART MODEL
+
+class Cart(Base):
+    __tablename__ = "carts"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+    items = relationship(
+        "CartItem",
+        back_populates="cart",
+        cascade="all, delete-orphan"
+    )
+
+
+# CART ITEM MODEL
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+
+    cart_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("carts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    dish_id = Column(
+        String,
+        ForeignKey("dishes.id"),
+        nullable=False
+    )
+
+    quantity = Column(
+        Integer,
+        nullable=False,
+        default=1
+    )
+
+    cart = relationship(
+        "Cart",
+        back_populates="items"
+    )
+
+    dish = relationship("Dish")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "cart_id",
+            "dish_id",
+            name="unique_cart_dish"
+        ),
+        CheckConstraint(
+            "quantity > 0",
+            name="positive_cart_quantity"
         ),
     )

@@ -1,15 +1,13 @@
 from backend.app.database import Base, engine
-from backend.app.models import Restaurant, Dish, User
 
+from backend.app.models import (
+    Restaurant,
+    Dish,
+    User,
+    Cart,
+    CartItem
+)
 
-def init_db():
+Base.metadata.create_all(bind=engine)
 
-    print("Creating database tables...")
-
-    Base.metadata.create_all(bind=engine)
-
-    print("Database tables created successfully!")
-
-
-if __name__ == "__main__":
-    init_db()
+print("Database tables created successfully!")

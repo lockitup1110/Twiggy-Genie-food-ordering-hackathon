@@ -51,3 +51,13 @@ class EvalTokenRequest(BaseModel):
 class EvalTokenResponse(BaseModel):
 
     token: str
+
+# CART REQUEST SCHEMA
+
+class AddToCartRequest(BaseModel):
+    dish_id: str = Field(min_length=1)
+    quantity: int = Field(default=1, ge=1, le=20)
+
+class AddToCartRequest(BaseModel):
+    dish_id: str = Field(min_length=1)
+    quantity: int = Field(default=1, ge=1, le=20)
