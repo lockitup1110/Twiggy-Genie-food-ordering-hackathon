@@ -37,6 +37,18 @@ from backend.app.mcp_server import (
     MCPAuthMiddleware
 )
 
+
+import logging
+
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
+
+from backend.app.auth import bearer_scheme
+from backend.app.schemas import ChatRequest
+from backend.app.agent import chat
+
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
@@ -220,3 +232,44 @@ app.mount(
         mcp.streamable_http_app()
     )
 )
+
+logger = logging.getLogger(__name__)
+
+
+@app.post("/api/chat")
+async def chat_endpoint(
+    request: ChatRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(
+        bearer_scheme
+    ),
+    user: User = Depends(get_current_user)
+):
+
+    message = request.message.strip()
+
+    if not message:
+        raise HTTPException(
+            status_code=400,
+            detail="Message cannot be empty"
+        )
+
+    try:
+
+        result = await chat(
+            credentials.credentials,
+            message
+        )
+
+        return result
+
+    except Exception:
+
+        logger.error("Agent request failed")
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The assistant is temporarily unavailable. "
+                "Check your cart or order status before retrying."
+            )
+        )

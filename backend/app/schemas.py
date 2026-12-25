@@ -61,7 +61,16 @@ class AddToCartRequest(BaseModel):
 class AddToCartRequest(BaseModel):
     dish_id: str = Field(min_length=1)
     quantity: int = Field(default=1, ge=1, le=20)
+    
 class PlaceOrderRequest(BaseModel):
     confirmation_id: UUID
     confirmed: bool = False
     high_value_confirmed: bool = False
+
+
+class ChatRequest(BaseModel):
+
+    message: str = Field(
+        min_length=1,
+        max_length=2000
+    )
