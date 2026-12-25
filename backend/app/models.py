@@ -231,3 +231,204 @@ class CartItem(Base):
             name="positive_cart_quantity"
         ),
     )
+
+# ORDER CONFIRMATION MODEL
+
+class OrderConfirmation(Base):
+    __tablename__ = "order_confirmations"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    cart_snapshot = Column(
+        JSONB,
+        nullable=False
+    )
+
+    subtotal = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    delivery_fee = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    total = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    eta_minutes = Column(
+        Integer,
+        nullable=False
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+    used = Column(
+        Boolean,
+        nullable=False,
+        default=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+# ORDER MODEL
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    confirmation_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("order_confirmations.id"),
+        nullable=False,
+        unique=True
+    )
+
+    status = Column(
+        String,
+        nullable=False,
+        default="PLACED"
+    )
+
+    subtotal = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    delivery_fee = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    total = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    eta_minutes = Column(
+        Integer,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+    cancelled_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    items = relationship(
+        "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PLACED', 'ACCEPTED', "
+            "'PREPARING', 'OUT_FOR_DELIVERY', "
+            "'DELIVERED', 'CANCELLED')",
+            name="valid_order_status"
+        ),
+    )
+
+# ORDER ITEM MODEL
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+
+    order_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    dish_id = Column(
+        String,
+        ForeignKey("dishes.id"),
+        nullable=False
+    )
+
+    restaurant_id = Column(
+        String,
+        ForeignKey("restaurants.id"),
+        nullable=False
+    )
+
+    dish_name = Column(
+        String,
+        nullable=False
+    )
+
+    quantity = Column(
+        Integer,
+        nullable=False
+    )
+
+    unit_price = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    total_price = Column(
+        Numeric(10, 2),
+        nullable=False
+    )
+
+    order = relationship(
+        "Order",
+        back_populates="items"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "quantity > 0",
+            name="positive_order_quantity"
+        ),
+        CheckConstraint(
+            "unit_price >= 0 AND total_price >= 0",
+            name="valid_order_item_prices"
+        ),
+    )

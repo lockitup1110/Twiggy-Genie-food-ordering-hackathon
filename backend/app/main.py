@@ -33,7 +33,10 @@ from fastapi import FastAPI
 app = FastAPI(
     title="Twiggy Genie API",
     description="AI-powered food ordering platform over MCP",
-    version="1.0.0"
+    version="1.0.0",
+    swagger_ui_parameters={
+        "persistAuthorization": True
+    }
 )
 
 
@@ -132,3 +135,62 @@ def get_user_cart(
 ):
 
     return view_cart(db, user)
+
+from backend.app.schemas import PlaceOrderRequest
+
+from backend.app.order_service import (
+    preview_order,
+    place_order
+)
+
+
+@app.post("/api/orders/preview")
+def preview_user_order(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return preview_order(db, user)
+
+
+@app.post("/api/orders/place")
+def place_user_order(
+    request: PlaceOrderRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return place_order(
+        db,
+        user,
+        request.confirmation_id,
+        request.confirmed,
+        request.high_value_confirmed
+    )
+
+from uuid import UUID
+
+from backend.app.order_service import (
+    track_order,
+    cancel_order
+)
+
+
+@app.get("/api/orders/{order_id}/track")
+def track_user_order(
+    order_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return track_order(db, user, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_user_order(
+    order_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return cancel_order(db, user, order_id)

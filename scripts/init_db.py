@@ -5,7 +5,10 @@ from backend.app.models import (
     Dish,
     User,
     Cart,
-    CartItem
+    CartItem,
+    OrderConfirmation,
+    Order,
+    OrderItem
 )
 
 Base.metadata.create_all(bind=engine)

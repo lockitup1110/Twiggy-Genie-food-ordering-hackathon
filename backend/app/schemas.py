@@ -1,6 +1,6 @@
 from typing import Literal
 from decimal import Decimal
-
+from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -61,3 +61,7 @@ class AddToCartRequest(BaseModel):
 class AddToCartRequest(BaseModel):
     dish_id: str = Field(min_length=1)
     quantity: int = Field(default=1, ge=1, le=20)
+class PlaceOrderRequest(BaseModel):
+    confirmation_id: UUID
+    confirmed: bool = False
+    high_value_confirmed: bool = False
