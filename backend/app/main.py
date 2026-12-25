@@ -1,3 +1,13 @@
+from fastapi import Query
+from typing import Optional
+
+from backend.app.models import User
+from backend.app.auth import get_current_user
+
+from backend.app.restaurant_service import (
+    search_restaurants,
+    get_menu
+)
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -49,3 +59,40 @@ def issue_eval_token(
     token = create_eval_user(profile, db)
 
     return {"token": token}
+
+@app.get(
+    "/api/restaurants",
+    tags=["Restaurants"]
+)
+def restaurant_search(
+    cuisine: Optional[str] = None,
+    query: Optional[str] = None,
+    limit: int = Query(default=10, ge=1, le=50),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return search_restaurants(
+        db=db,
+        user=user,
+        cuisine=cuisine,
+        query=query,
+        limit=limit
+    )
+
+
+@app.get(
+    "/api/restaurants/{restaurant_id}/menu",
+    tags=["Restaurants"]
+)
+def restaurant_menu(
+    restaurant_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+
+    return get_menu(
+        db=db,
+        user=user,
+        restaurant_id=restaurant_id
+    )
