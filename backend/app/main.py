@@ -29,11 +29,29 @@ from backend.app.auth import create_eval_user
 
 from fastapi import FastAPI
 
+
+from contextlib import asynccontextmanager
+
+from backend.app.mcp_server import (
+    mcp,
+    MCPAuthMiddleware
+)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    async with mcp.session_manager.run():
+
+        print("Twiggy Genie MCP server started")
+
+        yield
+
 # Initialize the FastAPI application
 app = FastAPI(
     title="Twiggy Genie API",
     description="AI-powered food ordering platform over MCP",
     version="1.0.0",
+    lifespan=lifespan,
     swagger_ui_parameters={
         "persistAuthorization": True
     }
@@ -194,3 +212,11 @@ def cancel_user_order(
 ):
 
     return cancel_order(db, user, order_id)
+
+# Mount authenticated MCP server
+app.mount(
+    "/mcp",
+    MCPAuthMiddleware(
+        mcp.streamable_http_app()
+    )
+)

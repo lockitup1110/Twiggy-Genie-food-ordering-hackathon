@@ -1,0 +1,332 @@
+from contextvars import ContextVar
+
+from mcp.server.fastmcp import FastMCP
+
+from backend.app.database import SessionLocal
+from backend.app.auth import get_user_by_token
+
+from uuid import UUID
+
+from backend.app.restaurant_service import (
+    search_restaurants as search_restaurants_service,
+    get_menu as get_menu_service
+)
+
+from backend.app.cart_service import (
+    add_to_cart as add_to_cart_service,
+    view_cart as view_cart_service
+)
+
+from backend.app.order_service import (
+    preview_order as preview_order_service,
+    place_order as place_order_service,
+    track_order as track_order_service,
+    cancel_order as cancel_order_service
+)
+
+
+# Store the authenticated user's token
+# separately for each incoming request
+current_token = ContextVar(
+    "current_token",
+    default=None
+)
+
+
+# Initialize MCP server
+mcp = FastMCP(
+    name="Twiggy Genie",
+    instructions=(
+        "AI-powered food ordering platform. "
+        "Respect dietary restrictions, allergies and budgets. "
+        "Always preview an order and obtain explicit user "
+        "confirmation before placing it."
+    ),
+    stateless_http=True,
+    json_response=True,
+    streamable_http_path="/"
+)
+
+
+# Authentication middleware
+class MCPAuthMiddleware:
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers", []))
+
+        authorization = headers.get(
+            b"authorization", b""
+        ).decode("latin-1")
+
+        scheme, _, token = authorization.partition(" ")
+
+        if scheme.lower() != "bearer" or not token.strip():
+            await self.unauthorized(send)
+            return
+
+        token = token.strip()
+
+        with SessionLocal() as db:
+            user = get_user_by_token(token, db)
+
+            if user is None:
+                await self.unauthorized(send)
+                return
+
+        # Set token for this request only
+        context = current_token.set(token)
+
+        try:
+            await self.app(scope, receive, send)
+
+        finally:
+            current_token.reset(context)
+
+    async def unauthorized(self, send):
+
+        await send({
+            "type": "http.response.start",
+            "status": 401,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"www-authenticate", b"Bearer")
+            ]
+        })
+
+        await send({
+            "type": "http.response.body",
+            "body": b'{"error":"Invalid or missing bearer token"}'
+        })
+
+
+# Retrieve authenticated user inside MCP tools
+def get_mcp_user(db):
+
+    token = current_token.get()
+
+    if not token:
+        raise PermissionError("Authentication required")
+
+    user = get_user_by_token(token, db)
+
+    if user is None:
+        raise PermissionError("Invalid authentication token")
+
+    return user
+
+
+
+# ==========================================
+# MCP TOOL 1: SEARCH RESTAURANTS
+# ==========================================
+
+@mcp.tool()
+def search_restaurants(
+    cuisine: str | None = None,
+    query: str | None = None,
+    limit: int = 10
+) -> dict:
+    """
+    Search open restaurants in the authenticated user's city.
+
+    Automatically respects dietary restrictions, allergies
+    and budget. Optionally filter by cuisine or food name.
+    """
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        results = search_restaurants_service(
+            db, user,
+            cuisine=cuisine,
+            query=query,
+            limit=limit
+        )
+
+        return {"restaurants": results}
+
+
+# ==========================================
+# MCP TOOL 2: GET MENU
+# ==========================================
+
+@mcp.tool()
+def get_menu(restaurant_id: str) -> dict:
+    """
+    Get eligible menu items from a restaurant.
+
+    Unsafe or unaffordable dishes are automatically excluded.
+    Use a restaurant ID returned by search_restaurants.
+    """
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return get_menu_service(
+            db, user, restaurant_id
+        )
+
+
+# ==========================================
+# MCP TOOL 3: ADD TO CART
+# ==========================================
+
+@mcp.tool()
+def add_to_cart(
+    dish_id: str,
+    quantity: int = 1
+) -> dict:
+    """
+    Add a dish to the authenticated user's cart.
+
+    Enforces dietary restrictions, allergens, restaurant
+    availability, quantity limits and budget.
+    """
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return add_to_cart_service(
+            db, user, dish_id, quantity
+        )
+
+
+# ==========================================
+# MCP TOOL 4: VIEW CART
+# ==========================================
+
+@mcp.tool()
+def view_cart() -> dict:
+    """
+    View the authenticated user's cart, quantities,
+    subtotal, budget and remaining budget.
+    """
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return view_cart_service(db, user)
+
+
+# ==========================================
+# MCP TOOL 5: PREVIEW ORDER
+# ==========================================
+
+@mcp.tool()
+def preview_order() -> dict:
+    """
+    Preview the current cart before placing an order.
+
+    Returns items, delivery fee, total cost, estimated
+    delivery time and a temporary confirmation ID.
+
+    Show the preview to the user and obtain explicit
+    confirmation before calling place_order.
+    """
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return preview_order_service(db, user)
+
+
+# ==========================================
+# MCP TOOL 6: PLACE ORDER
+# ==========================================
+
+@mcp.tool()
+def place_order(
+    confirmation_id: str,
+    confirmed: bool = False,
+    high_value_confirmed: bool = False
+) -> dict:
+    """
+    Place an order using a valid confirmation ID.
+
+    Set confirmed to true ONLY after the user explicitly
+    approves the displayed order preview.
+
+    Orders above INR 2000 require additional explicit
+    confirmation before high_value_confirmed is true.
+
+    Never invent or assume user confirmation.
+    """
+
+    try:
+        confirmation_uuid = UUID(confirmation_id)
+
+    except ValueError:
+        return {"error": "Invalid confirmation ID format"}
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return place_order_service(
+            db,
+            user,
+            confirmation_uuid,
+            confirmed,
+            high_value_confirmed
+        )
+
+
+# ==========================================
+# MCP TOOL 7: TRACK ORDER
+# ==========================================
+
+@mcp.tool()
+def track_order(order_id: str) -> dict:
+    """
+    Track an existing order belonging to the user.
+
+    Returns simulated delivery status, ordered items,
+    estimated delivery time and cancellation eligibility.
+    """
+
+    try:
+        order_uuid = UUID(order_id)
+
+    except ValueError:
+        return {"error": "Invalid order ID format"}
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return track_order_service(
+            db, user, order_uuid
+        )
+
+
+# ==========================================
+# MCP TOOL 8: CANCEL ORDER
+# ==========================================
+
+@mcp.tool()
+def cancel_order(order_id: str) -> dict:
+    """
+    Cancel an order belonging to the authenticated user.
+
+    Only orders in PLACED or ACCEPTED status can be
+    cancelled. Call only when the user requests cancellation.
+    """
+
+    try:
+        order_uuid = UUID(order_id)
+
+    except ValueError:
+        return {"error": "Invalid order ID format"}
+
+    with SessionLocal() as db:
+        user = get_mcp_user(db)
+
+        return cancel_order_service(
+            db, user, order_uuid
+        )
