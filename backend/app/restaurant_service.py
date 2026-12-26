@@ -1,9 +1,11 @@
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from backend.app.models import Restaurant, Dish, User
 from backend.app.safety import validate_dish
 from backend.app.pricing import DELIVERY_FEE
+from backend.app.eta_service import estimate_delivery
 
 
 # Search restaurants based on user preferences
@@ -73,6 +75,13 @@ def search_restaurants(
             if not matches:
                 continue
 
+        # Calculate fastest available delivery estimate
+        fastest_delivery = estimate_delivery(
+            user.city,
+            restaurant,
+            min(d.prep_minutes for d in eligible_dishes)
+        )
+
         results.append({
             "restaurant_id": restaurant.id,
             "name": restaurant.name,
@@ -84,7 +93,16 @@ def search_restaurants(
             "eligible_dishes": len(eligible_dishes),
             "minimum_price": float(
                 min(d.price for d in eligible_dishes)
-            )
+            ),
+            "minimum_total_with_delivery": float(
+                min(d.price for d in eligible_dishes)
+                + DELIVERY_FEE
+            ),
+            "minimum_eta_minutes": (
+                fastest_delivery["eta_minutes"]
+                if fastest_delivery else None
+            ),
+            "eta_is_simulated": True
         })
 
     return results[:max(1, min(limit, 50))]
@@ -118,13 +136,22 @@ def get_menu(
 
     for dish in restaurant.dishes:
 
+        # Validate dietary and allergen restrictions
         allowed, reason = validate_dish(user, dish)
 
         if not allowed:
             continue
 
-        if dish.price > user.budget:
+        # Include delivery fee in budget validation
+        if dish.price + DELIVERY_FEE > user.budget:
             continue
+
+        # Calculate estimated delivery time
+        delivery = estimate_delivery(
+            user.city,
+            restaurant,
+            dish.prep_minutes
+        )
 
         menu.append({
             "dish_id": dish.id,
@@ -134,11 +161,22 @@ def get_menu(
             "spice_level": dish.spice_level,
             "allergens": dish.allergens,
             "price": float(dish.price),
+            "total_with_delivery": float(
+                dish.price + DELIVERY_FEE
+            ),
             "prep_minutes": dish.prep_minutes,
+            "eta_minutes": (
+                delivery["eta_minutes"]
+                if delivery else None
+            ),
+            "eta_is_simulated": True,
             "rating": dish.rating
         })
 
-    menu.sort(key=lambda dish: dish["rating"], reverse=True)
+    menu.sort(
+        key=lambda dish: dish["rating"],
+        reverse=True
+    )
 
     return {
         "restaurant_id": restaurant.id,

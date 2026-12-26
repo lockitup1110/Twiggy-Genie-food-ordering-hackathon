@@ -1,6 +1,17 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from math import radians, sin, cos, sqrt, asin, ceil
+from math import ceil
+
+from backend.app.eta_service import (
+    CITY_COORDINATES,
+    DELIVERY_SPEED,
+    calculate_distance
+)
+
+
+
+
+
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,39 +34,6 @@ from backend.app.pricing import (
 
 CONFIRMATION_MINUTES = 5
 HIGH_VALUE_LIMIT = Decimal("2000.00")
-DELIVERY_SPEED = 20
-
-# Representative city-centre coordinates
-CITY_COORDINATES = {
-    "bengaluru": (12.9716, 77.5946),
-    "bangalore": (12.9716, 77.5946),
-    "mumbai": (19.0760, 72.8777),
-    "delhi": (28.6139, 77.2090),
-    "hyderabad": (17.3850, 78.4867),
-    "chennai": (13.0827, 80.2707),
-    "pune": (18.5204, 73.8567),
-    "kolkata": (22.5726, 88.3639)
-}
-
-
-# Calculate geographical distance in kilometres
-def calculate_distance(lat1, lng1, lat2, lng2):
-
-    lat1, lng1, lat2, lng2 = map(
-        radians,
-        [lat1, lng1, lat2, lng2]
-    )
-
-    dlat = lat2 - lat1
-    dlng = lng2 - lng1
-
-    a = (
-        sin(dlat / 2) ** 2
-        + cos(lat1) * cos(lat2)
-        * sin(dlng / 2) ** 2
-    )
-
-    return 6371 * 2 * asin(sqrt(min(1, a)))
 
 
 # Serialize operations belonging to the same user
