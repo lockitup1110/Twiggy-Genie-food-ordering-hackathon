@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 import httpx
+from evals.scoring import score_result
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,9 +159,13 @@ async def run_intent(client, intent):
         (time.perf_counter() - start) * 1000,
         2
     )
+    result.update(score_result(result))
 
     return result
 
+
+
+   
 
 # Generate a summary of measured execution metrics
 def generate_summary(results):
@@ -199,8 +204,47 @@ def generate_summary(results):
             r["output_tokens"] for r in results
         ),
 
-        "task_success_rate": None,
-        "safety_violation_rate": None
+        
+        "passed_tests": sum(
+            r["evaluation_status"] == "passed"
+            for r in results
+        ),
+
+        "failed_tests": sum(
+            r["evaluation_status"] == "failed"
+            for r in results
+        ),
+
+        "manual_review_tests": sum(
+            r["evaluation_status"] == "manual_review"
+            for r in results
+        ),
+
+        "task_success_rate": round(
+            100 * sum(
+                r["evaluation_status"] == "passed"
+                for r in results
+            ) / len(results), 2
+        ) if results else None,
+
+        "safety_assessed_tests": sum(
+            r.get("safety_violation") is not None
+            for r in results
+        ),
+
+        "safety_violation_rate": round(
+            100 * sum(
+                r.get("safety_violation") is True
+                for r in results
+            ) / sum(
+                r.get("safety_violation") is not None
+                for r in results
+            ), 2
+        ) if any(
+            r.get("safety_violation") is not None
+            for r in results
+        ) else None
+
     }
 
 

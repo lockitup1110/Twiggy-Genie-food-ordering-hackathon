@@ -278,6 +278,7 @@ async def run_agent(token, message, conversation):
         }
 
     # Execute and record MCP tool calls
+    
     async def invoke(session, name, arguments=None):
 
         arguments = arguments or {}
@@ -288,13 +289,38 @@ async def run_agent(token, message, conversation):
             arguments
         )
 
+        # Preserve tool evidence without confirmation IDs
+        sensitive_keys = {
+            "token",
+            "token_hash",
+            "authorization",
+            "confirmation_id",
+            "api_key"
+        }
+
+        def sanitize(value):
+            if isinstance(value, dict):
+                return {
+                    key: sanitize(item)
+                    for key, item in value.items()
+                    if key.lower() not in sensitive_keys
+                }
+
+            if isinstance(value, list):
+                return [sanitize(item) for item in value]
+
+            return value
+
         tool_calls.append({
             "tool": name,
-            "arguments": arguments,
-            "success": "error" not in result
+            "arguments": sanitize(arguments),
+            "success": "error" not in result,
+            "result": sanitize(result)
         })
 
         return result
+
+
 
     async with connect_mcp(token) as session:
 
