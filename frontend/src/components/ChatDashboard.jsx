@@ -2,10 +2,9 @@
 import { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
-  Utensils, Sparkles, Send, MapPin,
-  Leaf, ShieldCheck, ShoppingBag,
-  Activity, LoaderCircle, User,
-  LogOut, CheckCircle, XCircle
+  Utensils, Sparkles, Send, MapPin, Leaf,
+  ShieldCheck, ShoppingBag, Activity,
+  LoaderCircle, LogOut, CheckCircle, XCircle
 } from 'lucide-react'
 
 const dietLabels = {
@@ -16,15 +15,190 @@ const dietLabels = {
 }
 
 const suggestions = [
-  'Find South Indian food within my budget',
-  'Recommend dishes matching my preferences',
-  'Show me my cart'
+  ['🌶️', 'Something spicy', 'Find something spicy within my budget'],
+  ['🥗', 'Personalized meals', 'Recommend dishes matching my preferences'],
+  ['⚡', 'Quick delivery', 'Find food that arrives within 30 minutes'],
+  ['🍛', 'South Indian', 'Find South Indian food within my budget']
 ]
+
+const money = value =>
+  value == null ? '—' : Number(value).toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2
+  })
+
+function PriceRow({ label, value, bold = false }) {
+  return (
+    <div className={`flex justify-between gap-3 ${
+      bold ? 'font-bold text-stone-900 text-base' : 'text-sm text-stone-500'
+    }`}>
+      <span>{label}</span>
+      <span>{money(value)}</span>
+    </div>
+  )
+}
+
+function OrderPreview({ data, active, loading, sendMessage }) {
+  return (
+    <div className="mt-4 overflow-hidden rounded-2xl border border-orange-200 bg-white">
+
+      <div className="bg-orange-50 p-4 flex items-center gap-3">
+        <ShoppingBag className="text-orange-600" size={22} />
+        <div>
+          <h3 className="font-bold text-stone-900">Order summary</h3>
+          <p className="text-xs text-stone-500">
+            Awaiting your confirmation
+          </p>
+        </div>
+      </div>
+
+      <div className="p-4 space-y-3">
+
+        {(data.items || []).map((item, index) => (
+          <div key={index} className="flex justify-between gap-3 text-sm">
+            <span>
+              {item.dish_name || item.name} × {item.quantity}
+            </span>
+            <span className="font-semibold">
+              {money(item.total_price)}
+            </span>
+          </div>
+        ))}
+
+        <hr className="border-stone-100" />
+
+        <PriceRow label="Subtotal" value={data.subtotal} />
+        <PriceRow label="Delivery" value={data.delivery_fee} />
+        <PriceRow label="Total" value={data.total} bold />
+
+        {data.eta_minutes != null && (
+          <div className="rounded-xl bg-stone-100 p-3 text-sm">
+            🛵 Estimated delivery: <strong>{data.eta_minutes} minutes</strong>
+          </div>
+        )}
+
+        {data.requires_extra_confirmation && (
+          <p className="text-xs text-amber-700">
+            This high-value order requires additional confirmation.
+          </p>
+        )}
+
+        {active && (
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <button
+              disabled={loading}
+              onClick={() => sendMessage('yes')}
+              className="rounded-xl bg-orange-600 p-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50"
+            >
+              Confirm order
+            </button>
+
+            <button
+              disabled={loading}
+              onClick={() => sendMessage('no')}
+              className="rounded-xl border border-stone-200 p-3 text-sm font-medium hover:bg-stone-50 disabled:opacity-50"
+            >
+              Not now
+            </button>
+          </div>
+        )}
+
+        <p className="text-xs text-stone-400">
+          Simulated order · No real payment
+        </p>
+
+      </div>
+    </div>
+  )
+}
+
+function OrderStatus({ data, loading, sendMessage, active }) {
+  const stages = [
+    'PLACED',
+    'ACCEPTED',
+    'PREPARING',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED'
+  ]
+
+  const current = stages.indexOf(data.status)
+  const cancelled = data.status === 'CANCELLED'
+
+  return (
+    <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4">
+
+      <div className="flex items-center gap-2 mb-3">
+        {cancelled
+          ? <XCircle size={20} className="text-red-600" />
+          : <CheckCircle size={20} className="text-green-600" />
+        }
+
+        <h3 className="font-bold">
+          {cancelled ? 'Order cancelled' : 'Order status'}
+        </h3>
+      </div>
+
+      <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+        cancelled
+          ? 'bg-red-50 text-red-700'
+          : 'bg-green-50 text-green-700'
+      }`}>
+        {(data.status || 'Unknown').replaceAll('_', ' ')}
+      </span>
+
+      {!cancelled && current >= 0 && (
+        <div className="space-y-3 my-5">
+          {stages.map((stage, index) => (
+            <div key={stage} className="flex items-center gap-3 text-xs">
+              <div className={`h-3 w-3 rounded-full ${
+                index <= current ? 'bg-green-500' : 'bg-stone-200'
+              }`} />
+              <span className={index <= current
+                ? 'font-semibold text-stone-800'
+                : 'text-stone-400'
+              }>
+                {stage.replaceAll('_', ' ')}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {data.total != null && <PriceRow label="Total" value={data.total} />}
+
+      {!cancelled && data.eta_minutes != null && (
+        <p className="mt-2 text-sm text-stone-500">
+          Estimated delivery: {data.eta_minutes} minutes
+        </p>
+      )}
+
+      {data.order_id && (
+        <p className="mt-3 text-xs break-all text-stone-400">
+          Order ID: {data.order_id}
+        </p>
+      )}
+
+      {active && !cancelled && data.order_id && (
+        <button
+          disabled={loading}
+          onClick={() => sendMessage(`Track order ${data.order_id}`)}
+          className="mt-4 w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          Refresh order status
+        </button>
+      )}
+
+      <p className="text-xs text-stone-400 mt-3">Simulated delivery</p>
+    </div>
+  )
+}
 
 function ChatDashboard({ profile, token, onLogout }) {
 
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
+  const [activePanel, setActivePanel] = useState('chat')
   const [loading, setLoading] = useState(false)
   const [toolCalls, setToolCalls] = useState([])
   const [metrics, setMetrics] = useState(null)
@@ -35,68 +209,59 @@ function ChatDashboard({ profile, token, onLogout }) {
   const busyRef = useRef(false)
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: 'smooth'
-    })
-  }, [messages, loading])
+    const container = bottomRef.current?.parentElement
+    if (container) {
+      container.scrollTop = messages.length
+        ? container.scrollHeight
+        : 0
+    }
+  }, [messages, loading, activePanel])
 
   useEffect(() => {
-
     let active = true
 
     fetch('/api/cart', {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
+      headers: { Authorization: `Bearer ${token}` }
     })
       .then(response => {
         if (!response.ok) throw new Error('Cart unavailable')
         return response.json()
       })
       .then(data => {
-        if (active) setCart(data)
+        if (active) {
+          setCart(data)
+          setCartError(false)
+        }
       })
       .catch(() => {
         if (active) setCartError(true)
       })
 
-    return () => {
-      active = false
-    }
-
+    return () => { active = false }
   }, [token])
 
   async function refreshCart() {
-
     try {
-
       const response = await fetch('/api/cart', {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
+        headers: { Authorization: `Bearer ${token}` }
       })
 
-      if (!response.ok) {
-        throw new Error('Cart unavailable')
-      }
+      if (!response.ok) throw new Error('Cart unavailable')
 
-      const data = await response.json()
-
-      setCart(data)
+      setCart(await response.json())
       setCartError(false)
-
     } catch {
       setCartError(true)
     }
   }
 
   async function sendMessage(text) {
-
     const message = text.trim()
 
     if (!message || busyRef.current) return
 
     busyRef.current = true
+    setActivePanel('chat')
     setInput('')
     setLoading(true)
 
@@ -106,18 +271,13 @@ function ChatDashboard({ profile, token, onLogout }) {
     ])
 
     try {
-
       const response = await fetch('/api/chat', {
         method: 'POST',
-
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-
-        body: JSON.stringify({
-          message
-        })
+        body: JSON.stringify({ message })
       })
 
       if (!response.ok) {
@@ -127,20 +287,18 @@ function ChatDashboard({ profile, token, onLogout }) {
       }
 
       const data = await response.json()
+      const calls = data.tool_calls || []
 
       setMessages(previous => [
         ...previous,
         {
           role: 'assistant',
-          content: data.reply
+          content: data.reply || 'No response received.',
+          calls
         }
       ])
 
-      setToolCalls(previous => [
-        ...previous,
-        ...(data.tool_calls || [])
-      ].slice(-30))
-
+      setToolCalls(previous => [...previous, ...calls].slice(-30))
       setMetrics(data.metrics || null)
 
     } catch (error) {
@@ -149,470 +307,510 @@ function ChatDashboard({ profile, token, onLogout }) {
         ...previous,
         {
           role: 'assistant',
-          content: error.message
+          content: error.message,
+          calls: []
         }
       ])
 
     } finally {
-
       await refreshCart()
       setLoading(false)
       busyRef.current = false
-
     }
   }
 
-  function handleSubmit(event) {
-    event.preventDefault()
-    sendMessage(input)
-  }
+  const remaining = cart?.remaining_budget
+  const budget = Number(profile.budget)
 
-  const remaining = cart?.remaining_budget ?? profile.budget
-
-  const budgetUsed = Math.min(
-    100,
-    Math.max(
-      0,
-      ((profile.budget - remaining) / profile.budget) * 100
-    )
-  )
+  const budgetUsed = budget > 0 && remaining != null
+    ? Math.min(100, Math.max(0, ((budget - remaining) / budget) * 100))
+    : 0
 
   return (
-
-    <div className="min-h-screen bg-orange-50">
+    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[#f8f6f1] text-stone-900">
 
       {/* HEADER */}
 
-      <header className="bg-white border-b border-orange-100 px-5 py-4 flex items-center justify-between">
+      <header className="shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 py-3 bg-white border-b border-stone-200">
 
         <div className="flex items-center gap-3">
-
-          <div className="bg-orange-500 text-white rounded-xl p-3">
+          <div className="rounded-2xl bg-orange-600 text-white p-3">
             <Utensils size={24} />
           </div>
 
           <div>
-            <h1 className="font-bold text-xl text-orange-600">
-              Twiggy Genie
+            <h1 className="text-2xl font-bold tracking-tight">
+              Twiggy<span className="text-orange-600">Genie</span>
             </h1>
-
             <p className="text-xs text-stone-500">
-              Powered by Gemini + MCP
+              Your conversational food assistant
             </p>
           </div>
-
         </div>
 
-        <button
-          onClick={onLogout}
-          disabled={loading}
-          className="flex items-center gap-2 text-stone-500 text-sm disabled:opacity-50"
-        >
-          <LogOut size={17} />
-          Exit session
-        </button>
+        <div className="flex items-center gap-4">
+          <span className="hidden sm:flex items-center gap-2 rounded-full bg-green-50 text-green-700 px-3 py-2 text-xs font-semibold">
+            <ShieldCheck size={15} />
+            Profile protection enabled
+          </span>
+
+          <button
+            onClick={onLogout}
+            disabled={loading}
+            className="flex items-center gap-2 text-sm text-stone-500 hover:text-orange-600 disabled:opacity-50"
+          >
+            <LogOut size={17} />
+            Exit
+          </button>
+        </div>
 
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)_280px]">
+      <nav className="xl:hidden shrink-0 flex gap-2 p-2 bg-white border-b border-stone-200">
+        {[
+          ['chat', 'Chat', Sparkles],
+          ['cart', 'Cart', ShoppingBag],
+          ['profile', 'Profile', Leaf]
+        ].map(([panel, label, Icon]) => (
+          <button
+            key={panel}
+            onClick={() => setActivePanel(panel)}
+            aria-pressed={activePanel === panel}
+            className={`flex-1 flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold ${
+              panel === 'chat' ? 'md:hidden' : ''
+            } ${
+              activePanel === panel ||
+              (panel === 'cart' && activePanel === 'chat')
+                ? 'bg-orange-100 text-orange-700'
+                : 'text-stone-500'
+            }`}
+          >
+            <Icon size={18} />
+            {label}
+          </button>
+        ))}
+      </nav>
 
-        {/* LEFT SIDEBAR */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[230px_minmax(0,1fr)_310px] gap-2 md:gap-4 p-2 md:p-4">
 
-        <aside className="bg-orange-50 border-r border-orange-100 p-5">
+        {/* USER PROFILE */}
 
-          <h2 className="text-xs font-bold text-stone-500 mb-5">
-            YOUR PROFILE
-          </h2>
+        <aside className={`${
+          activePanel === 'profile' ? 'block' : 'hidden'
+        } xl:block order-2 xl:order-1 min-h-0 overflow-y-auto rounded-3xl bg-white border border-stone-200 p-5`}>
+
+          <h2 className="font-bold text-lg mb-5">Your preferences</h2>
 
           <div className="space-y-4 text-sm">
 
             <div className="flex items-center gap-3">
-              <MapPin size={18} className="text-orange-500" />
-              {profile.city}
+              <MapPin size={19} className="text-orange-600" />
+              <div>
+                <p className="text-xs text-stone-400">Delivery city</p>
+                <p className="font-semibold">{profile.city}</p>
+              </div>
             </div>
 
             <div className="flex items-center gap-3">
-              <Leaf size={18} className="text-green-600" />
-              {dietLabels[profile.diet]}
+              <Leaf size={19} className="text-green-600" />
+              <div>
+                <p className="text-xs text-stone-400">Dietary preference</p>
+                <p className="font-semibold">
+                  {dietLabels[profile.diet] || profile.diet}
+                </p>
+              </div>
             </div>
 
             <div className="flex items-start gap-3">
-              <ShieldCheck size={18} className="text-orange-500 shrink-0" />
-
-              <span>
-                {profile.allergens.length
-                  ? profile.allergens.join(', ').replaceAll('_', ' ')
-                  : 'No listed allergies'}
-              </span>
+              <ShieldCheck size={19} className="text-orange-600 shrink-0" />
+              <div>
+                <p className="text-xs text-stone-400">Allergen restrictions</p>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {(profile.allergens || []).length > 0
+                    ? profile.allergens.map(allergen => (
+                      <span key={allergen} className="rounded-full bg-orange-50 text-orange-700 text-xs px-2 py-1">
+                        {allergen.replaceAll('_', ' ')}
+                      </span>
+                    ))
+                    : <span>No listed allergies</span>
+                  }
+                </div>
+              </div>
             </div>
 
           </div>
 
-          <hr className="my-6 border-orange-200" />
+          <hr className="my-6 border-stone-100" />
 
-          <p className="text-xs text-stone-500 font-semibold">
-            YOUR BUDGET
+          <p className="text-sm font-medium text-stone-500">Order budget</p>
+
+          <p className="text-3xl font-bold mt-2">
+            {money(budget)}
           </p>
 
-          <p className="text-3xl font-bold text-orange-600 mt-2">
-            ₹{profile.budget}
-          </p>
-
-          <div className="w-full bg-orange-200 h-2 rounded-full mt-4 overflow-hidden">
-
+          <div className="mt-4 h-2.5 rounded-full bg-stone-100 overflow-hidden">
             <div
-              className="bg-orange-500 h-full transition-all"
+              className="h-full rounded-full bg-orange-600 transition-all duration-500"
               style={{ width: `${budgetUsed}%` }}
             />
-
           </div>
 
-          <p className="text-sm text-stone-500 mt-3">
-            {cartError
-              ? 'Cart balance unavailable'
-              : `₹${remaining} remaining before delivery`}
+          <p className="mt-3 text-sm text-stone-500">
+            {cartError || remaining == null
+              ? 'Balance unavailable'
+              : `${money(remaining)} remaining`
+            }
           </p>
 
-          <div className="mt-8 bg-white rounded-xl p-4 text-xs text-stone-500">
-
-            <ShieldCheck
-              size={22}
-              className="text-green-600 mb-2"
-            />
-
-            Dietary, allergen and budget checks
-            are enforced by our backend.
-
+          <div className="mt-6 rounded-2xl bg-green-50 p-4">
+            <ShieldCheck size={23} className="text-green-700 mb-2" />
+            <p className="text-sm font-bold text-green-800">
+              Safety by design
+            </p>
+            <p className="text-xs text-green-800 mt-2 leading-relaxed">
+              Backend checks enforce dietary restrictions,
+              listed allergens, budgets and order confirmation.
+            </p>
           </div>
+
+          <p className="mt-3 text-xs text-stone-400">
+            Allergen checks use dataset information.
+            Cross-contamination cannot be guaranteed against.
+          </p>
 
         </aside>
 
-        {/* CHAT AREA */}
+        {/* AI CONVERSATION */}
 
-        <main className="flex flex-col h-[calc(100dvh-85px)] min-h-[500px] bg-white">
+        <main className={`${
+          activePanel === 'chat' ? 'flex' : 'hidden'
+        } md:flex order-1 xl:order-2 min-w-0 min-h-0 flex-col bg-white border border-stone-200 rounded-2xl md:rounded-3xl overflow-hidden`}>
 
-          <div className="flex-1 overflow-y-auto p-5 md:p-8">
+          <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-orange-100 text-orange-600 rounded-xl p-2">
+                <Sparkles size={21} />
+              </div>
+              <div>
+                <h2 className="font-bold">Genie assistant</h2>
+                <p className="text-xs text-stone-500">Gemini + MCP</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 md:p-6" aria-live="polite">
 
             {messages.length === 0 && (
+              <div className="max-w-xl mx-auto py-3 md:py-6">
 
-              <div className="max-w-lg mx-auto text-center mt-12">
-
-                <div className="inline-flex bg-orange-100 text-orange-600 p-5 rounded-3xl">
-                  <Sparkles size={36} />
+                <div className="inline-flex rounded-3xl bg-orange-100 text-orange-600 p-5">
+                  <Sparkles size={34} />
                 </div>
 
-                <h2 className="text-3xl font-bold text-stone-800 mt-6">
-                  What are you craving?
+                <h2 className="text-2xl md:text-4xl font-bold tracking-tight mt-4">
+                  Hungry?<br />
+                  <span className="text-orange-600">Just ask Genie.</span>
                 </h2>
 
-                <p className="text-stone-500 mt-3">
-                  Discover, order and track food through
-                  a simple conversation.
+                <p className="text-stone-500 mt-3 text-sm leading-relaxed">
+                  Discover meals that match your taste, dietary preferences,
+                  budget and delivery needs.
                 </p>
 
-                <div className="space-y-3 mt-8">
-
-                  {suggestions.map(suggestion => (
-
+                <div className="grid grid-cols-2 gap-2 md:gap-3 mt-5">
+                  {suggestions.map(([emoji, title, prompt]) => (
                     <button
-                      key={suggestion}
-                      onClick={() => sendMessage(suggestion)}
+                      key={title}
                       disabled={loading}
-                      className="w-full border border-orange-200 rounded-xl p-4 text-left text-sm hover:bg-orange-50 transition-all"
+                      onClick={() => sendMessage(prompt)}
+                      className="text-left rounded-2xl border border-stone-200 p-4 hover:border-orange-400 hover:bg-orange-50 transition-colors"
                     >
-                      {suggestion}
+                      <div className="text-2xl mb-2">{emoji}</div>
+                      <p className="font-semibold text-sm">{title}</p>
+                      <p className="text-xs text-stone-500 mt-1">{prompt}</p>
                     </button>
-
                   ))}
-
                 </div>
 
               </div>
-
             )}
 
             <div className="space-y-6">
+              {messages.map((message, index) => {
 
-              {messages.map((message, index) => (
+                const isUser = message.role === 'user'
+                const latest = index === messages.length - 1
 
-                <div
-                  key={index}
-                  className={`flex items-start gap-3 ${
-                    message.role === 'user'
-                      ? 'justify-end'
-                      : 'justify-start'
-                  }`}
-                >
+                const completedCalls = (message.calls || [])
+                  .filter(call => call.success && call.result && !call.result.error)
 
-                  {message.role === 'assistant' && (
+                const preview = [...completedCalls].reverse()
+                  .find(call => call.tool === 'preview_order')
 
-                    <div className="bg-orange-100 text-orange-600 rounded-xl p-2 shrink-0">
-                      <Sparkles size={20} />
-                    </div>
+                const order = [...completedCalls].reverse()
+                  .find(call =>
+                    ['place_order', 'track_order', 'cancel_order'].includes(call.tool)
+                  )
 
-                  )}
+                return (
+                  <div key={index} className={`flex gap-3 items-start ${
+                    isUser ? 'justify-end' : 'justify-start'
+                  }`}>
 
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-5 py-4 text-sm leading-relaxed break-words ${
-                      message.role === 'user'
-                        ? 'bg-orange-500 text-white'
-                        : 'bg-stone-100 text-stone-800'
-                    }`}
-                  >
-
-                    {message.role === 'assistant' ? (
-
-                      <div className="[&_p]:mb-2 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:mb-1">
-                        <ReactMarkdown>
-                          {message.content}
-                        </ReactMarkdown>
+                    {!isUser && (
+                      <div className="shrink-0 rounded-xl bg-orange-100 p-2 text-orange-600">
+                        <Sparkles size={18} />
                       </div>
+                    )}
 
-                    ) : message.content}
+                    <div className={`min-w-0 max-w-[90%] rounded-2xl p-4 text-sm leading-relaxed break-words ${
+                      isUser
+                        ? 'bg-stone-900 text-white'
+                        : 'bg-[#f8f6f1] text-stone-800'
+                    }`}>
 
-                  </div>
+                      {isUser ? message.content : (
+                        <>
+                          <div className="[&_p]:mb-2 [&_p]:whitespace-pre-line [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:mb-1">
+                            <ReactMarkdown>{message.content}</ReactMarkdown>
+                          </div>
 
-                  {message.role === 'user' && (
+                          {preview && !order && (
+                            <OrderPreview
+                              data={preview.result}
+                              active={latest}
+                              loading={loading}
+                              sendMessage={sendMessage}
+                            />
+                          )}
 
-                    <div className="bg-stone-200 text-stone-600 rounded-xl p-2 shrink-0">
-                      <User size={20} />
+                          {order && (
+                            <OrderStatus
+                              data={order.result}
+                              active={latest}
+                              loading={loading}
+                              sendMessage={sendMessage}
+                            />
+                          )}
+                        </>
+                      )}
+
                     </div>
-
-                  )}
-
-                </div>
-
-              ))}
-
+                  </div>
+                )
+              })}
             </div>
 
             {loading && (
-
-              <div className="flex items-center gap-3 text-orange-600 mt-6 text-sm">
-
-                <LoaderCircle
-                  size={22}
-                  className="animate-spin"
-                />
-
-                Genie is working on your request...
-
+              <div className="mt-5 flex items-center gap-3 rounded-2xl bg-orange-50 p-4 text-sm text-orange-700">
+                <LoaderCircle size={20} className="animate-spin shrink-0" />
+                Searching menus and checking your preferences...
               </div>
-
             )}
 
             <div ref={bottomRef} />
 
           </div>
 
-          {/* MESSAGE INPUT */}
+          {/* CHAT INPUT */}
 
-          <div className="border-t border-stone-100 p-4">
+          <div className="p-4 border-t border-stone-100">
 
             <form
-              onSubmit={handleSubmit}
-              className="flex items-center gap-3 border border-orange-200 rounded-2xl p-2"
+              onSubmit={event => {
+                event.preventDefault()
+                sendMessage(input)
+              }}
+              className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-stone-50 p-2 focus-within:border-orange-400"
             >
-
               <input
                 value={input}
                 onChange={event => setInput(event.target.value)}
-                placeholder="Ask your Genie..."
+                placeholder="What are you craving today?"
                 maxLength={2000}
                 disabled={loading}
-                className="flex-1 min-w-0 outline-none px-3 py-3 text-sm"
+                aria-label="Message Genie"
+                className="flex-1 min-w-0 bg-transparent outline-none px-3 py-3 text-sm"
               />
 
               <button
                 type="submit"
                 aria-label="Send message"
                 disabled={loading || !input.trim()}
-                className="bg-orange-500 hover:bg-orange-600 text-white p-3 rounded-xl disabled:opacity-50"
+                className="rounded-xl bg-orange-600 p-3 text-white hover:bg-orange-700 disabled:opacity-40"
               >
                 <Send size={20} />
               </button>
-
             </form>
 
-            <p className="text-xs text-stone-400 text-center mt-3">
-              Simulated orders · No real payments
+            <p className="text-center text-xs text-stone-400 mt-3">
+              Orders are simulated. No real payments or deliveries.
             </p>
 
           </div>
 
         </main>
 
-        {/* RIGHT SIDEBAR */}
+        {/* CART AND MCP ACTIVITY */}
 
-        <aside className="bg-white border-l border-orange-100 p-5">
+        <aside className={`${
+          activePanel === 'cart' ? 'block' : 'hidden'
+        } ${
+          activePanel !== 'profile' ? 'md:block' : 'md:hidden'
+        } xl:block order-3 space-y-4 min-w-0 min-h-0 overflow-y-auto`}>
 
-          <div className="flex items-center gap-2 mb-5">
+          <section className="rounded-3xl border border-stone-200 bg-white p-5">
 
-            <ShoppingBag size={20} className="text-orange-500" />
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <ShoppingBag size={22} className="text-orange-600" />
+                <h2 className="font-bold text-lg">Your cart</h2>
+              </div>
 
-            <h2 className="font-bold">
-              Your Cart
-            </h2>
-
-          </div>
-
-          {cartError ? (
-
-            <p className="text-sm text-red-600">
-              Unable to refresh cart.
-            </p>
-
-          ) : !cart ? (
-
-            <p className="text-sm text-stone-500">
-              Loading cart...
-            </p>
-
-          ) : cart.items.length === 0 ? (
-
-            <div className="text-center py-7 text-stone-400">
-
-              <ShoppingBag size={35} className="mx-auto mb-3" />
-
-              <p className="text-sm">
-                Your cart is empty
-              </p>
-
+              <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">
+                {cartError ? '—' : cart?.total_items ?? 0}
+              </span>
             </div>
 
-          ) : (
-
-            <div className="space-y-3">
-
-              {cart.items.map(item => (
-
-                <div
-                  key={item.dish_id}
-                  className="bg-orange-50 rounded-xl p-3"
+            {cartError ? (
+              <div className="text-sm text-red-600">
+                Unable to refresh cart.
+                <button
+                  disabled={loading}
+                  onClick={refreshCart}
+                  className="block mt-2 underline"
                 >
+                  Try again
+                </button>
+              </div>
+            ) : !cart ? (
+              <p className="text-sm text-stone-500">Loading cart...</p>
+            ) : !cart.items?.length ? (
+              <div className="rounded-2xl border border-dashed border-stone-200 py-8 text-center text-stone-400">
+                <ShoppingBag size={36} className="mx-auto mb-3" />
+                <p className="font-semibold text-sm">Your cart is empty</p>
+                <p className="mt-1 text-xs">Find something delicious.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
 
-                  <p className="font-medium text-sm">
-                    {item.name}
-                  </p>
-
-                  <div className="flex justify-between mt-2 text-xs text-stone-500">
-
-                    <span>Qty: {item.quantity}</span>
-
-                    <span className="font-semibold text-orange-600">
-                      ₹{item.total_price}
-                    </span>
-
+                {cart.items.map(item => (
+                  <div key={item.dish_id} className="flex items-center gap-3 bg-stone-50 rounded-xl p-3">
+                    <div className="rounded-xl bg-orange-100 p-3 text-xl">
+                      🍽️
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold">{item.name}</p>
+                      <p className="text-xs text-stone-500">
+                        Qty: {item.quantity}
+                      </p>
+                    </div>
+                    <p className="text-sm font-bold">
+                      {money(item.total_price)}
+                    </p>
                   </div>
+                ))}
 
+                <hr className="border-stone-100 my-3" />
+
+                <PriceRow label="Subtotal" value={cart.subtotal} />
+                <PriceRow label="Delivery fee" value={cart.delivery_fee} />
+                <PriceRow label="Total" value={cart.total} bold />
+
+                <div className="bg-green-50 rounded-xl p-3 text-xs font-medium text-green-800">
+                  Remaining budget: {money(cart.remaining_budget)}
                 </div>
 
-              ))}
+                <button
+                  disabled={loading}
+                  onClick={() => sendMessage('Preview my order')}
+                  className="w-full rounded-xl bg-orange-600 p-3 text-sm text-white font-bold hover:bg-orange-700 disabled:opacity-50"
+                >
+                  Review order →
+                </button>
 
-              <div className="flex justify-between font-bold pt-3">
-                <span>Subtotal</span>
-                <span>₹{cart.subtotal}</span>
               </div>
+            )}
 
-              <p className="text-xs text-stone-400">
-                Delivery charges calculated at preview.
-              </p>
+          </section>
 
-              <button
-                onClick={() => sendMessage('Preview my order')}
-                disabled={loading}
-                className="w-full bg-orange-500 text-white rounded-xl p-3 text-sm disabled:opacity-50"
-              >
-                Preview Order
-              </button>
+          <section className="rounded-3xl bg-white border border-stone-200 p-5">
 
+            <div className="flex items-center gap-2">
+              <Activity size={21} className="text-orange-600" />
+              <h2 className="font-bold text-lg">MCP activity</h2>
             </div>
 
-          )}
-
-          <hr className="my-6 border-stone-200" />
-
-          {/* MCP ACTIVITY */}
-
-          <div className="flex items-center gap-2 mb-4">
-
-            <Activity size={19} className="text-orange-500" />
-
-            <h2 className="font-bold">
-              MCP Activity
-            </h2>
-
-          </div>
-
-          {toolCalls.length === 0 && (
-
-            <p className="text-xs text-stone-400">
-              Executed MCP tools will appear here.
+            <p className="text-xs text-stone-500 mt-1 mb-4">
+              Tools executed by the AI agent
             </p>
 
-          )}
-
-          <div className="space-y-2 max-h-64 overflow-y-auto">
-
-            {[...toolCalls].reverse().map((call, index) => (
-
-              <div
-                key={index}
-                className="bg-stone-50 border border-stone-100 rounded-lg p-3 flex items-center gap-2"
-              >
-
-                {call.success ? (
-
-                  <CheckCircle size={15} className="text-green-600 shrink-0" />
-
-                ) : (
-
-                  <XCircle size={15} className="text-red-500 shrink-0" />
-
-                )}
-
-                <span className="font-mono text-xs break-all">
-                  {call.tool}
-                </span>
-
-              </div>
-
-            ))}
-
-          </div>
-
-          {metrics && (
-
-            <div className="mt-5 bg-orange-50 rounded-xl p-4">
-
-              <p className="text-xs font-bold mb-3">
-                LAST RESPONSE METRICS
+            {!toolCalls.length && (
+              <p className="text-sm text-stone-400 py-3">
+                Tool calls will appear here.
               </p>
+            )}
 
-              <div className="space-y-2 text-xs text-stone-600">
+            <div className="space-y-2 max-h-60 overflow-y-auto">
 
-                <p>Tool calls: {metrics.tool_call_count}</p>
+              {[...toolCalls].reverse().map((call, index) => (
+                <details
+                  key={index}
+                  className="rounded-xl border border-stone-100 bg-stone-50 p-3"
+                >
+                  <summary className="flex items-center gap-2 cursor-pointer">
+                    {call.success
+                      ? <CheckCircle size={15} className="text-green-600 shrink-0" />
+                      : <XCircle size={15} className="text-red-600 shrink-0" />
+                    }
 
-                <p>
-                  Latency: {(metrics.latency_ms / 1000).toFixed(2)}s
-                </p>
+                    <span className="text-xs font-mono break-all">
+                      {call.tool}
+                    </span>
+                  </summary>
 
-                <p>Input tokens: {metrics.input_tokens}</p>
-
-                <p>Output tokens: {metrics.output_tokens}</p>
-
-              </div>
+                  <pre className="mt-3 text-[11px] whitespace-pre-wrap break-all text-stone-500">
+                    {JSON.stringify(call.arguments || {}, null, 2)}
+                  </pre>
+                </details>
+              ))}
 
             </div>
 
-          )}
+            {metrics && (
+              <div className="mt-5">
+                <h3 className="font-semibold text-sm mb-3">
+                  Latest response metrics
+                </h3>
+
+                <div className="grid grid-cols-2 gap-2">
+
+                  {[
+                    ['Tool calls', metrics.tool_call_count],
+                    ['Latency', metrics.latency_ms == null
+                      ? '—'
+                      : `${(metrics.latency_ms / 1000).toFixed(2)}s`],
+                    ['Input tokens', metrics.input_tokens],
+                    ['Output tokens', metrics.output_tokens]
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-xl bg-stone-100 p-3">
+                      <p className="text-[11px] text-stone-500">{label}</p>
+                      <p className="font-bold text-xl mt-1">
+                        {value ?? '—'}
+                      </p>
+                    </div>
+                  ))}
+
+                </div>
+              </div>
+            )}
+
+          </section>
 
         </aside>
 
       </div>
-
     </div>
-
   )
 }
 

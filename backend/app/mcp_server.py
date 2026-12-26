@@ -23,6 +23,7 @@ from backend.app.order_service import (
     track_order as track_order_service,
     cancel_order as cancel_order_service
 )
+import os
 
 
 # Store the authenticated user's token
@@ -46,6 +47,28 @@ mcp = FastMCP(
     json_response=True,
     streamable_http_path="/"
 )
+# Allow the trusted production hostname
+# while retaining DNS rebinding protection.
+
+public_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+
+transport_security = getattr(
+    mcp.settings,
+    "transport_security",
+    None
+)
+
+if public_host and transport_security:
+
+    transport_security.allowed_hosts.extend([
+        public_host,
+        f"{public_host}:443"
+    ])
+
+    transport_security.allowed_origins.extend([
+        f"https://{public_host}",
+        f"https://{public_host}:443"
+    ])
 
 
 # Authentication middleware

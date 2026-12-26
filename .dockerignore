@@ -1,0 +1,16 @@
+.git
+.venv
+.vscode
+
+.env
+.env.*
+**/.env
+**/.env.*
+
+**/__pycache__
+**/*.pyc
+**/node_modules
+
+frontend/dist
+evals/
+data/

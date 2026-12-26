@@ -37,6 +37,10 @@ from backend.app.mcp_server import (
     MCPAuthMiddleware
 )
 
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
 
 import logging
 
@@ -71,13 +75,27 @@ app = FastAPI(
 
 
 # Root endpoint
+# Production frontend directory
+FRONTEND_DIST = (
+    Path(__file__).resolve().parents[2]
+    / "frontend"
+    / "dist"
+)
+
+
+# Root endpoint
 @app.get("/")
 def root():
+
+    index_file = FRONTEND_DIST / "index.html"
+
+    if index_file.is_file():
+        return FileResponse(index_file)
+
     return {
         "message": "Welcome to Twiggy Genie",
         "version": "1.0.0"
     }
-
 
 # Health check endpoint
 @app.get("/health")
@@ -273,3 +291,36 @@ async def chat_endpoint(
                 "Check your cart or order status before retrying."
             )
         )
+# Serve the production React frontend
+# Keep this after all API and MCP routes.
+if FRONTEND_DIST.is_dir():
+
+    app.mount(
+        "/",
+        StaticFiles(
+            directory=str(FRONTEND_DIST),
+            html=True
+        ),
+        name="frontend"
+    )
+
+# Support both /mcp and /mcp/ without redirects
+class MCPPathMiddleware:
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+
+        if (
+            scope["type"] == "http"
+            and scope["path"] == "/mcp"
+        ):
+            scope = dict(scope)
+            scope["path"] = "/mcp/"
+            scope["raw_path"] = b"/mcp/"
+
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(MCPPathMiddleware)
