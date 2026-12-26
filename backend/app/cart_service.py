@@ -1,3 +1,4 @@
+
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -5,9 +6,13 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import User, Dish, Cart, CartItem
 from backend.app.safety import validate_dish
+from backend.app.pricing import (
+    calculate_delivery_fee,
+    calculate_total
+)
 
 
-# Retrieve the authenticated user's cart
+# Retrieve authenticated user's cart
 def get_cart(db: Session, user: User):
 
     return db.scalar(
@@ -28,6 +33,18 @@ def calculate_subtotal(cart):
         ),
         Decimal("0.00")
     )
+
+
+# Retrieve distinct restaurants in cart
+def get_cart_restaurants(cart):
+
+    if cart is None:
+        return set()
+
+    return {
+        item.dish.restaurant_id
+        for item in cart.items
+    }
 
 
 # View cart
@@ -52,6 +69,17 @@ def view_cart(db: Session, user: User):
 
     subtotal = calculate_subtotal(cart)
 
+    restaurant_ids = get_cart_restaurants(cart)
+
+    delivery_fee = calculate_delivery_fee(
+        restaurant_ids
+    )
+
+    total = calculate_total(
+        subtotal,
+        restaurant_ids
+    )
+
     return {
         "cart_id": str(cart.id) if cart else None,
         "items": items,
@@ -59,9 +87,11 @@ def view_cart(db: Session, user: User):
             item["quantity"] for item in items
         ),
         "subtotal": float(subtotal),
+        "delivery_fee": float(delivery_fee),
+        "total": float(total),
         "budget": float(user.budget),
         "remaining_budget": float(
-            user.budget - subtotal
+            user.budget - total
         )
     }
 
@@ -97,6 +127,7 @@ def add_to_cart(
         }
 
     try:
+
         # Lock user row to serialize cart updates
         db.execute(
             select(User.id)
@@ -114,20 +145,38 @@ def add_to_cart(
 
         new_subtotal = current_subtotal + additional_cost
 
-        # 7. Enforce user budget
-        if new_subtotal > user.budget:
+        # Include delivery charges
+        restaurant_ids = get_cart_restaurants(cart)
+
+        restaurant_ids.add(dish.restaurant_id)
+
+        delivery_fee = calculate_delivery_fee(
+            restaurant_ids
+        )
+
+        new_total = calculate_total(
+            new_subtotal,
+            restaurant_ids
+        )
+
+        # 7. Enforce delivery-inclusive budget
+        if new_total > user.budget:
+
             db.rollback()
 
             return {
-                "error": "Budget exceeded",
+                "error": "Budget exceeded including delivery fee",
                 "current_subtotal": float(current_subtotal),
                 "additional_cost": float(additional_cost),
                 "requested_subtotal": float(new_subtotal),
+                "delivery_fee": float(delivery_fee),
+                "requested_total": float(new_total),
                 "budget": float(user.budget)
             }
 
         # 8. Create cart if it does not exist
         if cart is None:
+
             cart = Cart(user_id=user.id)
 
             db.add(cart)
@@ -143,9 +192,11 @@ def add_to_cart(
 
         # 10. Update quantity or create new item
         if existing_item:
+
             existing_item.quantity += quantity
 
         else:
+
             new_item = CartItem(
                 cart_id=cart.id,
                 dish_id=dish_id,
@@ -158,6 +209,7 @@ def add_to_cart(
         db.commit()
 
     except Exception:
+
         db.rollback()
         raise
 

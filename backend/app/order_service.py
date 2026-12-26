@@ -14,9 +14,13 @@ from backend.app.models import (
 
 from backend.app.cart_service import get_cart
 from backend.app.safety import validate_dish
+from backend.app.pricing import (
+    calculate_delivery_fee,
+    calculate_total
+)
 
 
-DELIVERY_FEE = Decimal("30.00")
+
 CONFIRMATION_MINUTES = 5
 HIGH_VALUE_LIMIT = Decimal("2000.00")
 DELIVERY_SPEED = 20
@@ -141,12 +145,12 @@ def build_order_details(db, user):
             "total_price": str(item_total)
         })
 
-    # Ensure consistent snapshot comparison
-    snapshot.sort(key=lambda item: item["dish_id"])
+        # Ensure consistent snapshot comparison
+        snapshot.sort(key=lambda item: item["dish_id"])
 
-    delivery_fee = DELIVERY_FEE * len(restaurants)
+        delivery_fee = calculate_delivery_fee(restaurants)
 
-    total = subtotal + delivery_fee
+        total = calculate_total(subtotal, restaurants)
 
     if total > user.budget:
         return {

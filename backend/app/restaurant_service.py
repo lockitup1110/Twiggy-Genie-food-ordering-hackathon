@@ -48,7 +48,7 @@ def search_restaurants(
             if not allowed:
                 continue
 
-            if dish.price > user.budget:
+            if dish.price + DELIVERY_FEE > user.budget:
                 continue
 
             eligible_dishes.append(dish)
