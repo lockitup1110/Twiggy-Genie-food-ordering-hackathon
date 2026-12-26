@@ -342,46 +342,50 @@ async def run_agent(token, message, conversation):
                 f"{result['eta_minutes']} minutes\n"
                 "This is a simulated order."
             )
+       
+         
         # Handle clearly ambiguous food requests
         normalized_message = message.lower().strip().rstrip(".!?")
 
         if normalized_message in {
-               "something nice",
-               "something good",
-               "something tasty",
-              "recommend something",
-              "i am hungry",
-               "i'm hungry"
-            }:
+            "something nice",
+            "something good",
+            "something tasty",
+            "recommend something",
+            "i am hungry",
+            "i'm hungry"
+        }:
             return finish(
-        "I'd love to help! What kind of food "
-        "are you in the mood for? "
-        "Do you have a preferred cuisine, "
-        "spice level or meal type?"
+                "I'd love to help! What kind of food "
+                "are you in the mood for? "
+                "Do you have a preferred cuisine, "
+                "spice level or meal type?"
             )
 
         # Quantity requests without an established context
         if normalized_message in {
             "make it two",
-           "make it three",
-             "make it four"
+            "make it three",
+            "make it four"
         }:
-          user_messages = [
-          content
-        for content in conversation.history
-        if content.role == "user"
-        and any(
-            part.text
-            for part in (content.parts or [])
-        )
-    ]
+            user_messages = [
+                content
+                for content in conversation.history
+                if content.role == "user"
+                and any(
+                    part.text
+                    for part in (content.parts or [])
+                )
+            ]
 
-        if len(user_messages) == 1:
-         return finish(
-            "Which dish would you like that "
-            "quantity of? Please tell me the "
-            "dish or restaurant name."
-         )
+            if len(user_messages) == 1:
+                return finish(
+                    "Which dish would you like that "
+                    "quantity of? Please tell me the "
+                    "dish or restaurant name."
+                )
+
+
         
         # Discover tools directly from MCP
         available_tools = await discover_tools(session)

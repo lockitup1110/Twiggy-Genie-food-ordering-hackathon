@@ -264,7 +264,7 @@ async def chat_endpoint(
 
     except Exception:
 
-        logger.error("Agent request failed")
+        logging.exception("Agent request failed")
 
         raise HTTPException(
             status_code=503,
