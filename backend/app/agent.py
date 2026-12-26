@@ -617,6 +617,8 @@ async def run_agent(token, message, conversation):
                 return finish(preview_reply)
 
         return finish(
-            "I reached the tool-call limit. "
-            "Please try a more specific request."
+        "I reached the tool-call limit before completing your request. "
+        "Would you like to explore a different dish or cuisine? "
+        "If you requested an order or cart update, please check "
+        "your cart or order status before retrying."
         )

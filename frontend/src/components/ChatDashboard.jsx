@@ -194,6 +194,164 @@ function OrderStatus({ data, loading, sendMessage, active }) {
   )
 }
 
+
+function DishChoice({ dish, restaurant, loading, sendMessage }) {
+
+  const [quantity, setQuantity] = useState(1)
+
+  return (
+    <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
+
+      <div>
+        <p className="font-bold text-stone-900">
+          {dish.name}
+        </p>
+
+        <p className="text-xs text-stone-500 mt-1">
+          {restaurant}
+        </p>
+
+        <div className="flex flex-wrap gap-2 mt-2">
+          {dish.veg_type && (
+            <span className="rounded-full bg-stone-100 text-stone-700 px-2 py-1 text-[11px]">
+              {dish.veg_type}
+            </span>
+          )}
+
+          {dish.rating != null && (
+            <span className="rounded-full bg-amber-50 text-amber-800 px-2 py-1 text-[11px]">
+              Rating: {dish.rating}
+            </span>
+          )}
+
+          {dish.eta_minutes != null && (
+            <span className="rounded-full bg-stone-100 px-2 py-1 text-[11px]">
+              ETA: {dish.eta_minutes} min
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <span className="font-bold text-orange-600">
+          {money(dish.price)}
+        </span>
+        <span className="text-xs text-stone-400">
+          Per item
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+
+        <div className="flex items-center border border-orange-200 rounded-xl">
+
+          <button
+            type="button"
+            aria-label="Decrease quantity"
+            disabled={loading || quantity <= 1}
+            onClick={() => setQuantity(q => q - 1)}
+            className="px-3 py-2 text-orange-600 disabled:opacity-30"
+          >
+            -
+          </button>
+
+          <span className="px-2 font-semibold">
+            {quantity}
+          </span>
+
+          <button
+            type="button"
+            aria-label="Increase quantity"
+            disabled={loading || quantity >= 10}
+            onClick={() => setQuantity(q => q + 1)}
+            className="px-3 py-2 text-orange-600 disabled:opacity-30"
+          >
+            +
+          </button>
+
+        </div>
+
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => sendMessage(
+            `Add ${quantity} of dish ID ${dish.dish_id} (${dish.name}) from ${restaurant} to my cart only. Do not place the order.`
+          )}
+          className="flex-1 rounded-xl bg-orange-600 text-white px-3 py-3 text-xs font-bold hover:bg-orange-700 disabled:opacity-50"
+        >
+          Add to cart
+        </button>
+
+      </div>
+
+    </div>
+  )
+}
+
+
+function DishChoices({ calls, reply, loading, sendMessage }) {
+
+  const mentioned = (reply || "").toLowerCase()
+  const choices = new Map()
+
+  for (const call of calls || []) {
+
+    if (call.tool !== "get_menu" || !call.success) continue
+
+    const menu = call.result
+
+    if (!menu || !Array.isArray(menu.dishes)) continue
+
+    for (const dish of menu.dishes) {
+
+      if (
+        dish.dish_id &&
+        dish.name &&
+        dish.price != null &&
+        mentioned.includes(dish.name.toLowerCase())
+      ) {
+        choices.set(dish.dish_id, {
+          dish,
+          restaurant: menu.restaurant_name || menu.restaurant_id
+        })
+      }
+    }
+  }
+
+  const items = [...choices.values()]
+
+  if (!items.length) return null
+
+  return (
+    <div className="mt-4 space-y-3">
+
+      <p className="text-sm font-semibold">
+        Matching menu items
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+        {items.map(({ dish, restaurant }) => (
+          <DishChoice
+            key={dish.dish_id}
+            dish={dish}
+            restaurant={restaurant}
+            loading={loading}
+            sendMessage={sendMessage}
+          />
+        ))}
+
+      </div>
+
+      <p className="text-xs text-stone-500">
+        Prices are from the menu. Final charges and suitability
+        are checked when adding items and previewing the order.
+      </p>
+
+    </div>
+  )
+}
+
 function ChatDashboard({ profile, token, onLogout }) {
 
   const [messages, setMessages] = useState([])
@@ -339,7 +497,7 @@ function ChatDashboard({ profile, token, onLogout }) {
           </div>
 
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
               Twiggy<span className="text-orange-600">Genie</span>
             </h1>
             <p className="text-xs text-stone-500">
@@ -349,7 +507,7 @@ function ChatDashboard({ profile, token, onLogout }) {
         </div>
 
         <div className="flex items-center gap-4">
-          <span className="hidden sm:flex items-center gap-2 rounded-full bg-green-50 text-green-700 px-3 py-2 text-xs font-semibold">
+          <span className="hidden lg:flex items-center gap-2 rounded-full bg-green-50 text-green-700 px-3 py-2 text-xs font-semibold">
             <ShieldCheck size={15} />
             Profile protection enabled
           </span>
@@ -391,7 +549,7 @@ function ChatDashboard({ profile, token, onLogout }) {
         ))}
       </nav>
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[230px_minmax(0,1fr)_310px] gap-2 md:gap-4 p-2 md:p-4">
+      <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] grid-cols-1 md:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[230px_minmax(0,1fr)_310px] gap-2 md:gap-4 p-2 md:p-4">
 
         {/* USER PROFILE */}
 
@@ -498,7 +656,7 @@ function ChatDashboard({ profile, token, onLogout }) {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 md:p-6" aria-live="polite">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6" aria-live="polite">
 
             {messages.length === 0 && (
               <div className="max-w-xl mx-auto py-3 md:py-6">
@@ -575,6 +733,15 @@ function ChatDashboard({ profile, token, onLogout }) {
                             <ReactMarkdown>{message.content}</ReactMarkdown>
                           </div>
 
+                          {!preview && !order && (
+                            <DishChoices
+                              calls={completedCalls}
+                              reply={message.content}
+                              loading={loading}
+                              sendMessage={sendMessage}
+                            />
+                          )}
+
                           {preview && !order && (
                             <OrderPreview
                               data={preview.result}
@@ -614,7 +781,39 @@ function ChatDashboard({ profile, token, onLogout }) {
 
           {/* CHAT INPUT */}
 
-          <div className="p-4 border-t border-stone-100">
+          <div className="shrink-0 bg-white p-3 md:p-4 border-t border-stone-100">
+
+            {messages.length > 0 && (
+              <div className="flex gap-2 overflow-x-auto pb-3">
+
+                <button
+                  disabled={loading}
+                  onClick={() => sendMessage('Find more dishes matching my preferences')}
+                  className="shrink-0 rounded-full border border-orange-200 px-3 py-2 text-xs text-orange-700 disabled:opacity-50"
+                >
+                  Find more dishes
+                </button>
+
+                <button
+                  disabled={loading}
+                  onClick={() => sendMessage('Show me my cart')}
+                  className="shrink-0 rounded-full border border-stone-200 px-3 py-2 text-xs disabled:opacity-50"
+                >
+                  View cart
+                </button>
+
+                {!!cart?.items?.length && (
+                  <button
+                    disabled={loading}
+                    onClick={() => sendMessage('Preview my order')}
+                    className="shrink-0 rounded-full bg-orange-100 px-3 py-2 text-xs font-semibold text-orange-700 disabled:opacity-50"
+                  >
+                    Review order
+                  </button>
+                )}
+
+              </div>
+            )}
 
             <form
               onSubmit={event => {
@@ -630,7 +829,7 @@ function ChatDashboard({ profile, token, onLogout }) {
                 maxLength={2000}
                 disabled={loading}
                 aria-label="Message Genie"
-                className="flex-1 min-w-0 bg-transparent outline-none px-3 py-3 text-sm"
+                className="flex-1 min-w-0 bg-transparent outline-none px-3 py-3 text-base sm:text-sm"
               />
 
               <button

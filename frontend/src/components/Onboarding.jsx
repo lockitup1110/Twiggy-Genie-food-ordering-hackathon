@@ -5,6 +5,11 @@ import {
   MapPin, ShieldCheck, Sparkles, LoaderCircle
 } from 'lucide-react'
 
+const cities = [
+  'Bengaluru', 'Mumbai', 'Delhi',
+  'Hyderabad', 'Chennai', 'Pune'
+]
+
 const diets = [
   { value: 'veg', label: 'Vegetarian', emoji: '🥗' },
   { value: 'nonveg', label: 'Non-vegetarian', emoji: '🍗' },
@@ -37,6 +42,9 @@ function Onboarding({ onBack, onComplete }) {
   async function handleSubmit(event) {
 
     event.preventDefault()
+
+    if (loading) return
+
     setError('')
     setLoading(true)
 
@@ -48,7 +56,6 @@ function Onboarding({ onBack, onComplete }) {
     }
 
     try {
-
       const response = await fetch('/api/eval/token', {
         method: 'POST',
         headers: {
@@ -58,7 +65,7 @@ function Onboarding({ onBack, onComplete }) {
       })
 
       if (!response.ok) {
-        throw new Error('Unable to create your profile.')
+        throw new Error('Unable to create your profile. Please try again.')
       }
 
       const data = await response.json()
@@ -70,219 +77,253 @@ function Onboarding({ onBack, onComplete }) {
       onComplete(profile, data.token)
 
     } catch (err) {
-
       setError(err.message)
-
     } finally {
-
       setLoading(false)
-
     }
   }
 
   return (
-    <div className="min-h-screen bg-orange-50 px-4 py-10">
+    <div className="min-h-screen bg-[#f8f6f1] px-4 py-6 md:py-10">
 
-      <div className="max-w-xl mx-auto">
+      <div className="mx-auto max-w-6xl">
 
         <button
           onClick={onBack}
           disabled={loading}
-          className="flex items-center gap-2 text-stone-600 mb-6"
+          className="mb-6 flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-orange-600"
         >
           <ArrowLeft size={18} />
-          Back
+          Back to home
         </button>
 
-        <div className="bg-white rounded-3xl shadow-xl p-6 md:p-9">
+        <div className="grid lg:grid-cols-[0.8fr_1.2fr] rounded-3xl bg-white border border-stone-200 overflow-hidden">
 
-          <div className="flex items-center gap-3 mb-6">
+          <aside className="bg-stone-900 text-white p-6 md:p-10 flex flex-col justify-between">
 
-            <div className="bg-orange-500 text-white p-3 rounded-xl">
-              <Utensils size={25} />
+            <div>
+              <div className="inline-flex items-center gap-3">
+                <div className="rounded-xl bg-orange-600 p-3">
+                  <Utensils size={24} />
+                </div>
+                <span className="text-xl font-bold">
+                  Twiggy<span className="text-orange-400">Genie</span>
+                </span>
+              </div>
+
+              <h1 className="text-3xl md:text-4xl font-bold mt-8 leading-tight">
+                Let's make it
+                <span className="text-orange-400"> yours.</span>
+              </h1>
+
+              <p className="text-stone-300 text-sm md:text-base mt-4 leading-relaxed">
+                Set your preferences so Genie can recommend meals
+                that fit your dietary needs, city and budget.
+              </p>
             </div>
 
-            <h2 className="text-xl font-bold text-orange-600">
-              Twiggy Genie
+            <div className="hidden lg:block space-y-5 mt-12">
+
+              <div className="flex gap-3">
+                <ShieldCheck className="text-green-400 shrink-0" />
+                <div>
+                  <p className="font-semibold">Preference protection</p>
+                  <p className="text-sm text-stone-400 mt-1">
+                    Backend checks enforce your selected restrictions.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <Sparkles className="text-orange-400 shrink-0" />
+                <div>
+                  <p className="font-semibold">Conversational ordering</p>
+                  <p className="text-sm text-stone-400 mt-1">
+                    Tell Genie what you are craving in your own words.
+                  </p>
+                </div>
+              </div>
+
+            </div>
+
+          </aside>
+
+          <main className="p-5 md:p-9">
+
+            <h2 className="text-2xl font-bold tracking-tight">
+              Your food profile
             </h2>
 
-          </div>
-
-          <h1 className="text-3xl font-bold text-stone-800">
-            Let's get to know you!
-          </h1>
-
-          <p className="text-stone-500 mt-2 mb-8">
-            Personalize your food ordering experience.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-7">
-
-            {/* City */}
-
-            <div>
-
-              <label className="flex items-center gap-2 font-semibold mb-3">
-                <MapPin size={18} className="text-orange-500" />
-                Delivery city
-              </label>
-
-              <select
-                value={city}
-                onChange={e => setCity(e.target.value)}
-                className="w-full border border-stone-200 rounded-xl p-3 bg-white"
-              >
-                <option>Bengaluru</option>
-                <option>Mumbai</option>
-                <option>Delhi</option>
-                <option>Hyderabad</option>
-                <option>Chennai</option>
-                <option>Pune</option>
-                <option>Kolkata</option>
-              </select>
-
-            </div>
-
-            {/* Dietary preferences */}
-
-            <div>
-
-              <label className="font-semibold block mb-3">
-                Dietary preference
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-
-                {diets.map(item => (
-
-                  <button
-                    key={item.value}
-                    type="button"
-                    aria-pressed={diet === item.value}
-                    onClick={() => setDiet(item.value)}
-                    className={`p-4 rounded-xl border text-left transition-all ${
-                      diet === item.value
-                        ? 'border-orange-500 bg-orange-50 text-orange-700'
-                        : 'border-stone-200 hover:border-orange-300'
-                    }`}
-                  >
-                    <span className="text-2xl block mb-2">
-                      {item.emoji}
-                    </span>
-
-                    <span className="text-sm font-medium">
-                      {item.label}
-                    </span>
-
-                  </button>
-
-                ))}
-
-              </div>
-
-            </div>
-
-            {/* Allergies */}
-
-            <div>
-
-              <label className="flex items-center gap-2 font-semibold mb-2">
-                <ShieldCheck size={18} className="text-orange-500" />
-                Food allergies
-              </label>
-
-              <p className="text-sm text-stone-500 mb-3">
-                Select all that apply. Leave empty if none.
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-
-                {allergenOptions.map(allergen => (
-
-                  <button
-                    key={allergen}
-                    type="button"
-                    aria-pressed={allergens.includes(allergen)}
-                    onClick={() => toggleAllergen(allergen)}
-                    className={`px-4 py-2 rounded-full border text-sm capitalize ${
-                      allergens.includes(allergen)
-                        ? 'bg-orange-100 border-orange-500 text-orange-700'
-                        : 'border-stone-200 text-stone-600'
-                    }`}
-                  >
-                    {allergen.replace('_', ' ')}
-                  </button>
-
-                ))}
-
-              </div>
-
-            </div>
-
-            {/* Budget */}
-
-            <div>
-
-              <div className="flex justify-between items-center mb-3">
-
-                <label htmlFor="budget" className="font-semibold">
-                  Your budget
-                </label>
-
-                <span className="text-2xl font-bold text-orange-600">
-                  ₹{budget}
-                </span>
-
-              </div>
-
-              <input
-                id="budget"
-                type="number"
-                min="1"
-                max="100000"
-                step="0.01"
-                required
-                value={budget}
-                onChange={e => setBudget(e.target.value)}
-                className="w-full border border-stone-200 rounded-xl p-3"
-              />
-
-            </div>
-
-            {error && (
-              <div className="bg-red-50 text-red-700 p-3 rounded-xl text-sm">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-orange-500 hover:bg-orange-600 text-white rounded-xl py-4 font-semibold flex items-center justify-center gap-3 disabled:opacity-60"
-            >
-
-              {loading ? (
-                <>
-                  <LoaderCircle className="animate-spin" size={20} />
-                  Creating your profile...
-                </>
-              ) : (
-                <>
-                  <Sparkles size={20} />
-                  Meet Your Genie
-                  <ArrowRight size={20} />
-                </>
-              )}
-
-            </button>
-
-            <p className="text-xs text-stone-400 text-center">
-              Simulated food ordering. Allergy checks are based
-              on available dish information and cannot guarantee
-              absence of cross-contamination.
+            <p className="text-sm text-stone-500 mt-2 mb-7">
+              Continue as a guest. No registration required.
             </p>
 
-          </form>
+            <form onSubmit={handleSubmit} className="space-y-6">
+
+              <div>
+
+                <label htmlFor="city" className="flex items-center gap-2 font-semibold mb-3">
+                  <MapPin size={18} className="text-orange-600" />
+                  Delivery city
+                </label>
+
+                <select
+                  id="city"
+                  value={city}
+                  disabled={loading}
+                  onChange={e => setCity(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 p-3"
+                >
+                  {cities.map(item => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+
+              </div>
+
+              <div>
+
+                <p className="font-semibold mb-3">
+                  Dietary preference
+                </p>
+
+                <div className="grid grid-cols-2 gap-3">
+
+                  {diets.map(item => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      disabled={loading}
+                      aria-pressed={diet === item.value}
+                      onClick={() => setDiet(item.value)}
+                      className={`rounded-xl border p-3 text-left transition-colors ${
+                        diet === item.value
+                          ? 'bg-orange-50 border-orange-600 text-orange-700'
+                          : 'border-stone-200 hover:border-orange-300'
+                      }`}
+                    >
+                      <span className="block text-2xl mb-2">
+                        {item.emoji}
+                      </span>
+
+                      <span className="text-sm font-semibold">
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+
+                </div>
+              </div>
+
+              <div>
+
+                <p className="flex items-center gap-2 font-semibold mb-2">
+                  <ShieldCheck size={18} className="text-green-600" />
+                  Food allergies
+                </p>
+
+                <p className="text-xs text-stone-500 mb-3">
+                  Select all that apply, or leave empty if none.
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+
+                  {allergenOptions.map(allergen => (
+                    <button
+                      key={allergen}
+                      type="button"
+                      disabled={loading}
+                      aria-pressed={allergens.includes(allergen)}
+                      onClick={() => toggleAllergen(allergen)}
+                      className={`rounded-full border px-4 py-2 text-sm capitalize ${
+                        allergens.includes(allergen)
+                          ? 'border-orange-600 bg-orange-100 text-orange-700'
+                          : 'border-stone-200 text-stone-600'
+                      }`}
+                    >
+                      {allergen.replaceAll('_', ' ')}
+                    </button>
+                  ))}
+
+                </div>
+              </div>
+
+              <div>
+
+                <label htmlFor="budget" className="block font-semibold mb-3">
+                  Maximum order budget (₹)
+                </label>
+
+                <input
+                  id="budget"
+                  type="number"
+                  min="1"
+                  max="100000"
+                  step="0.01"
+                  required
+                  disabled={loading}
+                  value={budget}
+                  onChange={e => setBudget(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 p-3"
+                />
+
+                <div className="flex flex-wrap gap-2 mt-3">
+
+                  {[200, 300, 500, 1000].map(amount => (
+                    <button
+                      key={amount}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => setBudget(amount)}
+                      className={`rounded-full border px-3 py-2 text-xs font-medium ${
+                        Number(budget) === amount
+                          ? 'bg-orange-100 text-orange-700 border-orange-500'
+                          : 'text-stone-600 border-stone-200'
+                      }`}
+                    >
+                      ₹{amount}
+                    </button>
+                  ))}
+
+                </div>
+
+                <p className="text-xs text-stone-500 mt-2">
+                  Includes simulated delivery charges.
+                </p>
+
+              </div>
+
+              {error && (
+                <div role="alert" className="rounded-xl bg-red-50 text-red-700 p-3 text-sm">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex items-center justify-center gap-3 w-full rounded-xl bg-orange-600 text-white font-bold py-4 hover:bg-orange-700 disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <LoaderCircle size={20} className="animate-spin" />
+                    Creating your profile...
+                  </>
+                ) : (
+                  <>
+                    Start chatting with Genie
+                    <ArrowRight size={19} />
+                  </>
+                )}
+              </button>
+
+              <p className="text-xs text-stone-400 text-center leading-relaxed">
+                Simulated ordering. Allergen checks use dataset metadata and cannot guarantee absence of cross-contamination.
+              </p>
+
+            </form>
+
+          </main>
 
         </div>
 
