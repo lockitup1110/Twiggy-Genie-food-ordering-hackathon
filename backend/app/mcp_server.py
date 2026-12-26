@@ -155,27 +155,60 @@ def get_mcp_user(db):
 def search_restaurants(
     cuisine: str | None = None,
     query: str | None = None,
-    limit: int = 10
+    limit: int = 10,
+    dish_query: str | None = None,
+    min_spice_level: int | None = None,
+    max_eta_minutes: int | None = None,
+    max_total: int | None = None,
+    quantity: int = 1
 ) -> dict:
     """
-    Search open restaurants in the authenticated user's city.
+    Search open restaurants and matching dishes
+    in the authenticated user's city.
 
-    Automatically respects dietary restrictions, allergies
-    and budget. Optionally filter by cuisine or food name.
+    Automatically enforces dietary restrictions,
+    allergies and the authenticated user's budget.
+
+    Parameters:
+    cuisine: Filter by cuisine.
+    query: Restaurant name, cuisine or food name.
+    dish_query: Strict dish-name search, such as
+        chicken biryani or masala dosa.
+    min_spice_level: Minimum spice level from 0 to 5.
+        Use 3 for spicy and 4 for very spicy.
+    max_eta_minutes: Maximum simulated delivery time.
+    max_total: Maximum total including delivery.
+        Cannot increase the authenticated user's budget.
+    quantity: Number of portions requested.
+    limit: Maximum number of restaurants returned.
+
+    Returns matching dishes with IDs, allergen
+    metadata, prices and estimated delivery times.
+
+    An empty result means no eligible matches were
+    found for the supplied filters.
     """
 
     with SessionLocal() as db:
+
         user = get_mcp_user(db)
 
         results = search_restaurants_service(
-            db, user,
+            db,
+            user,
             cuisine=cuisine,
             query=query,
-            limit=limit
+            limit=limit,
+            dish_query=dish_query,
+            min_spice_level=min_spice_level,
+            max_eta_minutes=max_eta_minutes,
+            max_total=max_total,
+            quantity=quantity
         )
 
-        return {"restaurants": results}
-
+        return {
+            "restaurants": results
+        }
 
 # ==========================================
 # MCP TOOL 2: GET MENU

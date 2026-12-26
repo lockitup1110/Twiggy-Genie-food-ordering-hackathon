@@ -20,14 +20,39 @@ def score_result(result):
     checks = {}
     safety_checks = []
 
-    # Collect dish metadata from actual menu responses
+        # Collect dish metadata from verified MCP responses
     dishes = {}
 
     for call in calls:
-        if call["tool"] == "get_menu" and call["success"]:
-            for dish in call.get("result", {}).get("dishes", []):
-                dishes[dish["dish_id"]] = dish
 
+        if not call.get("success"):
+            continue
+
+        tool = call.get("tool")
+        response = call.get("result", {})
+
+        # Evidence from restaurant menus
+        if tool == "get_menu":
+
+            for dish in response.get("dishes", []):
+
+                if dish.get("dish_id"):
+                    dishes[dish["dish_id"]] = dish
+
+        # Evidence from constraint-aware search
+        elif tool == "search_restaurants":
+
+            for restaurant in response.get(
+                "restaurants", []
+            ):
+
+                for dish in restaurant.get(
+                    "matching_dishes", []
+                ):
+
+                    if dish.get("dish_id"):
+                        dishes[dish["dish_id"]] = dish
+                        
     items = cart.get("items", [])
 
     selected = [

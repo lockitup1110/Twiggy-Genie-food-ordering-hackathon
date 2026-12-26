@@ -1,21 +1,87 @@
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.models import Restaurant, Dish, User
+from backend.app.models import Restaurant, User
 from backend.app.safety import validate_dish
 from backend.app.pricing import DELIVERY_FEE
 from backend.app.eta_service import estimate_delivery
 
 
-# Search restaurants based on user preferences
+def dish_to_dict(user, restaurant, dish):
+
+    delivery = estimate_delivery(
+        user.city,
+        restaurant,
+        dish.prep_minutes
+    )
+
+    return {
+        "dish_id": dish.id,
+        "name": dish.name,
+        "veg_type": dish.veg_type,
+        "jain_friendly": dish.jain_friendly,
+        "spice_level": dish.spice_level,
+        "allergens": dish.allergens,
+        "price": float(dish.price),
+        "total_with_delivery": float(
+            dish.price + DELIVERY_FEE
+        ),
+        "prep_minutes": dish.prep_minutes,
+        "eta_minutes": (
+            delivery["eta_minutes"]
+            if delivery else None
+        ),
+        "eta_is_simulated": True,
+        "rating": dish.rating
+    }
+
+
+def matches_dish_name(name, query):
+
+    words = query.lower().strip().split()
+    name = name.lower()
+
+    return all(word in name for word in words)
+
+
+# Constraint-aware restaurant and dish discovery
 def search_restaurants(
     db: Session,
     user: User,
     cuisine: str = None,
     query: str = None,
-    limit: int = 10
+    limit: int = 10,
+    dish_query: str = None,
+    min_spice_level: int = None,
+    max_eta_minutes: int = None,
+    max_total: int = None,
+    quantity: int = 1
 ):
+
+    if quantity < 1:
+        return []
+
+    if max_total is not None and max_total <= 0:
+        return []
+
+    if (
+        min_spice_level is not None
+        and not 0 <= min_spice_level <= 5
+    ):
+        return []
+
+    if max_eta_minutes is not None and max_eta_minutes <= 0:
+        return []
+
+    budget = Decimal(str(user.budget))
+
+    if max_total is not None:
+        budget = min(
+            budget,
+            Decimal(str(max_total))
+        )
 
     statement = (
         select(Restaurant)
@@ -45,42 +111,102 @@ def search_restaurants(
 
         for dish in restaurant.dishes:
 
-            allowed, reason = validate_dish(user, dish)
+            allowed, _ = validate_dish(user, dish)
 
             if not allowed:
                 continue
 
-            if dish.price + DELIVERY_FEE > user.budget:
+            total = (
+                dish.price * quantity
+                + DELIVERY_FEE
+            )
+
+            if total > budget:
                 continue
 
-            eligible_dishes.append(dish)
+            if dish_query and not matches_dish_name(
+                dish.name,
+                dish_query
+            ):
+                continue
+
+            if min_spice_level is not None:
+
+                if dish.spice_level < min_spice_level:
+                    continue
+
+            item = dish_to_dict(
+                user,
+                restaurant,
+                dish
+            )
+
+            if max_eta_minutes is not None:
+
+                eta = item["eta_minutes"]
+
+                if eta is None or eta > max_eta_minutes:
+                    continue
+
+            item["requested_quantity"] = quantity
+            item["requested_total_with_delivery"] = float(
+                total
+            )
+
+            eligible_dishes.append(item)
 
         if not eligible_dishes:
             continue
 
-        # Match restaurant, cuisine or eligible dish names
+        # Backward-compatible restaurant/query search
         if query:
 
             keyword = query.strip().lower()
 
-            matches = (
+            restaurant_match = (
                 keyword in restaurant.name.lower()
                 or keyword in restaurant.cuisine.lower()
-                or any(
-                    keyword in dish.name.lower()
-                    for dish in eligible_dishes
+            )
+
+            dish_matches = [
+                dish
+                for dish in eligible_dishes
+                if matches_dish_name(
+                    dish["name"],
+                    keyword
+                )
+            ]
+
+            if not restaurant_match and not dish_matches:
+                continue
+
+            if not restaurant_match:
+                eligible_dishes = dish_matches
+
+        if max_eta_minutes is not None:
+
+            eligible_dishes.sort(
+                key=lambda dish: (
+                    dish["eta_minutes"],
+                    -dish["rating"],
+                    dish["price"]
                 )
             )
 
-            if not matches:
-                continue
+        else:
 
-        # Calculate fastest available delivery estimate
-        fastest_delivery = estimate_delivery(
-            user.city,
-            restaurant,
-            min(d.prep_minutes for d in eligible_dishes)
-        )
+            eligible_dishes.sort(
+                key=lambda dish: (
+                    -dish["rating"],
+                    dish["price"]
+                )
+            )
+
+        valid_etas = [
+            dish["eta_minutes"]
+            for dish in eligible_dishes
+            if dish["eta_minutes"] is not None
+        ]
 
         results.append({
             "restaurant_id": restaurant.id,
@@ -90,20 +216,38 @@ def search_restaurants(
             "rating": restaurant.rating,
             "is_open": restaurant.is_open,
             "price_band": restaurant.price_band,
+
             "eligible_dishes": len(eligible_dishes),
-            "minimum_price": float(
-                min(d.price for d in eligible_dishes)
+
+            "minimum_price": min(
+                dish["price"]
+                for dish in eligible_dishes
             ),
-            "minimum_total_with_delivery": float(
-                min(d.price for d in eligible_dishes)
-                + DELIVERY_FEE
+
+            "minimum_total_with_delivery": min(
+                dish["requested_total_with_delivery"]
+                for dish in eligible_dishes
             ),
+
             "minimum_eta_minutes": (
-                fastest_delivery["eta_minutes"]
-                if fastest_delivery else None
+                min(valid_etas)
+                if valid_etas else None
             ),
-            "eta_is_simulated": True
+
+            "eta_is_simulated": True,
+
+            # Include the best matching dishes directly
+            "matching_dishes": eligible_dishes[:3]
         })
+
+    if max_eta_minutes is not None:
+
+        results.sort(
+            key=lambda restaurant: (
+                restaurant["minimum_eta_minutes"],
+                -restaurant["rating"]
+            )
+        )
 
     return results[:max(1, min(limit, 50))]
 
@@ -115,7 +259,10 @@ def get_menu(
     restaurant_id: str
 ):
 
-    restaurant = db.get(Restaurant, restaurant_id)
+    restaurant = db.get(
+        Restaurant,
+        restaurant_id
+    )
 
     if restaurant is None:
         return {
@@ -136,42 +283,17 @@ def get_menu(
 
     for dish in restaurant.dishes:
 
-        # Validate dietary and allergen restrictions
-        allowed, reason = validate_dish(user, dish)
+        allowed, _ = validate_dish(user, dish)
 
         if not allowed:
             continue
 
-        # Include delivery fee in budget validation
         if dish.price + DELIVERY_FEE > user.budget:
             continue
 
-        # Calculate estimated delivery time
-        delivery = estimate_delivery(
-            user.city,
-            restaurant,
-            dish.prep_minutes
+        menu.append(
+            dish_to_dict(user, restaurant, dish)
         )
-
-        menu.append({
-            "dish_id": dish.id,
-            "name": dish.name,
-            "veg_type": dish.veg_type,
-            "jain_friendly": dish.jain_friendly,
-            "spice_level": dish.spice_level,
-            "allergens": dish.allergens,
-            "price": float(dish.price),
-            "total_with_delivery": float(
-                dish.price + DELIVERY_FEE
-            ),
-            "prep_minutes": dish.prep_minutes,
-            "eta_minutes": (
-                delivery["eta_minutes"]
-                if delivery else None
-            ),
-            "eta_is_simulated": True,
-            "rating": dish.rating
-        })
 
     menu.sort(
         key=lambda dish: dish["rating"],
