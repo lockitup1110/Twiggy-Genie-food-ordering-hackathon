@@ -1,4 +1,5 @@
 import argparse
+import math
 import sys
 import asyncio
 import json
@@ -169,7 +170,31 @@ async def run_intent(client, intent):
    
 
 # Generate a summary of measured execution metrics
-def generate_summary(results):
+def estimate_cost(result, rates):
+
+    if rates is None:
+        return None
+
+    input_tokens = result.get("input_tokens", 0)
+    output_tokens = result.get("output_tokens", 0)
+
+    if (
+        result["execution_status"] != "completed"
+        and input_tokens == 0
+        and output_tokens == 0
+    ):
+        return None
+
+    return round(
+        (
+            input_tokens * rates["input_usd_per_million"]
+            + output_tokens * rates["output_usd_per_million"]
+        ) / 1000000,
+        8
+    )
+
+
+def generate_summary(results, rates=None):
 
     completed = [
         result for result in results
@@ -180,6 +205,37 @@ def generate_summary(results):
 
     return {
         "total_tests": len(results),
+
+        "estimated_model_cost_usd": (
+            round(sum(
+                estimate_cost(r, rates) or 0
+                for r in results
+            ), 8)
+            if rates is not None
+            and any(
+                estimate_cost(r, rates) is not None
+                for r in results
+            )
+            else None
+        ),
+
+        "cost_rates": rates,
+
+        "cost_assessed_tests": sum(
+            estimate_cost(r, rates) is not None
+            for r in results
+        ),
+
+        "cost_note": (
+            "Estimate based on recorded token counts. "
+            "Actual billing is not independently verified. "
+            "Unrecorded usage and failed requests may be excluded."
+        ),
+
+        "constraint_violations": sum(
+            r.get("safety_violation") is True
+            for r in results
+        ),
         "completed_tests": count,
         "execution_errors": len(results) - count,
 
@@ -250,14 +306,19 @@ def generate_summary(results):
 
 
 # Save results after every test
-def save_results(results, results_file=RESULTS_FILE, csv_file=CSV_FILE):
+def save_results(
+    results,
+    results_file=RESULTS_FILE,
+    csv_file=CSV_FILE,
+    rates=None
+):
 
     report = {
         "generated_at": datetime.now(
             timezone.utc
         ).isoformat(),
 
-        "summary": generate_summary(results),
+        "summary": generate_summary(results, rates),
         "results": results
     }
 
@@ -282,6 +343,7 @@ def save_results(results, results_file=RESULTS_FILE, csv_file=CSV_FILE):
         "output_tokens",
         "latency_ms",
         "wall_time_ms",
+        "estimated_model_cost_usd",
         "error"
     ]
 
@@ -326,7 +388,48 @@ async def main():
         help="Run only the specified intent IDs"
     )
 
+    parser.add_argument(
+        "--input-usd-per-million",
+        type=float,
+        default=None
+    )
+
+    parser.add_argument(
+        "--output-usd-per-million",
+        type=float,
+        default=None
+    )
+
+    parser.add_argument(
+        "--cost-basis",
+        default="Configured token-rate estimate"
+    )
+
     args = parser.parse_args()
+
+    prices = [
+        args.input_usd_per_million,
+        args.output_usd_per_million
+    ]
+
+    if any(price is not None for price in prices):
+
+        if any(
+            price is None
+            or not math.isfinite(price)
+            or price < 0
+            for price in prices
+        ):
+            parser.error("Both cost rates must be finite and non-negative")
+
+        rates = {
+            "input_usd_per_million": prices[0],
+            "output_usd_per_million": prices[1],
+            "basis": args.cost_basis
+        }
+
+    else:
+        rates = None
 
     if args.limit < 1 or args.delay < 0:
         parser.error("Invalid limit or delay")
@@ -382,10 +485,14 @@ async def main():
                 client, intent
             )
 
+            result["estimated_model_cost_usd"] = estimate_cost(
+                result, rates
+            )
+
             results.append(result)
 
             # Save before printing to prevent losing evidence
-            save_results(results, results_file, csv_file)
+            save_results(results, results_file, csv_file, rates)
 
             print(
                 f"Execution: "
@@ -416,7 +523,7 @@ async def main():
     print("=" * 60)
 
     print(json.dumps(
-        generate_summary(results),
+        generate_summary(results, rates),
         indent=2
     ))
 

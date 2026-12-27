@@ -73,7 +73,9 @@ app = FastAPI(
     }
 )
 
+from backend.app.account_api import router as account_router
 
+app.include_router(account_router)
 # Root endpoint
 # Production frontend directory
 FRONTEND_DIST = (
@@ -125,7 +127,18 @@ def issue_eval_token(
 def restaurant_search(
     cuisine: Optional[str] = None,
     query: Optional[str] = None,
+    dish_query: Optional[str] = None,
     limit: int = Query(default=10, ge=1, le=50),
+    min_spice_level: Optional[int] = Query(default=None, ge=0, le=5),
+    max_eta_minutes: Optional[int] = Query(default=None, gt=0),
+    max_total: Optional[int] = Query(default=None, gt=0),
+    quantity: int = Query(default=1, ge=1, le=20),
+    min_rating: Optional[float] = Query(default=None, ge=0, le=5),
+    min_dish_rating: Optional[float] = Query(default=None, ge=0, le=5),
+    veg_type: Optional[str] = Query(
+        default=None,
+        pattern="^(veg|egg|nonveg)$"
+    ),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user)
 ):
@@ -135,7 +148,15 @@ def restaurant_search(
         user=user,
         cuisine=cuisine,
         query=query,
-        limit=limit
+        limit=limit,
+        dish_query=dish_query,
+        min_spice_level=min_spice_level,
+        max_eta_minutes=max_eta_minutes,
+        max_total=max_total,
+        quantity=quantity,
+        min_rating=min_rating,
+        min_dish_rating=min_dish_rating,
+        veg_type=veg_type
     )
 
 
@@ -167,13 +188,15 @@ def add_cart_item(
     user: User = Depends(get_current_user)
 ):
 
+    
     return add_to_cart(
         db,
         user,
         request.dish_id,
-        request.quantity
+        request.quantity,
+        set_quantity=request.set_quantity,
+        replace_dish_id=request.replace_dish_id
     )
-
 
 # View user's cart
 @app.get("/api/cart")

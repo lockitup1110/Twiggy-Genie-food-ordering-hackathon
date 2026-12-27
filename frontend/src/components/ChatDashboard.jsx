@@ -1,3 +1,5 @@
+import VoiceControls from './VoiceControls'
+import ProfileEditor from './ProfileEditor'
 
 import { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
@@ -14,12 +16,80 @@ const dietLabels = {
   jain: 'Jain'
 }
 
-const suggestions = [
-  ['🌶️', 'Something spicy', 'Find something spicy within my budget'],
-  ['🥗', 'Personalized meals', 'Recommend dishes matching my preferences'],
-  ['⚡', 'Quick delivery', 'Find food that arrives within 30 minutes'],
-  ['🍛', 'South Indian', 'Find South Indian food within my budget']
-]
+
+function getSuggestions() {
+
+  const hour = Number(
+    new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      hourCycle: 'h23'
+    }).format(new Date())
+  )
+
+  let meal
+
+  if (hour >= 5 && hour < 11) {
+
+    meal = [
+      'Morning',
+      'Breakfast picks',
+      'Recommend breakfast matching my preferences and budget. Do not add anything yet.'
+    ]
+
+  } else if (hour >= 11 && hour < 16) {
+
+    meal = [
+      'Lunch',
+      'Lunch recommendations',
+      'Recommend lunch matching my preferences and budget. Do not add anything yet.'
+    ]
+
+  } else if (hour >= 16 && hour < 19) {
+
+    meal = [
+      'Snack',
+      'Evening snacks',
+      'Recommend evening snacks matching my preferences and budget. Do not add anything yet.'
+    ]
+
+  } else if (hour >= 19 && hour < 23) {
+
+    meal = [
+      'Dinner',
+      'Dinner recommendations',
+      'Recommend dinner matching my preferences and budget. Do not add anything yet.'
+    ]
+
+  } else {
+
+    meal = [
+      'Night',
+      'Late-night bites',
+      'Recommend light food from open restaurants matching my preferences and budget. Do not add anything yet.'
+    ]
+
+  }
+
+  const icons = {
+    Morning: '??',
+    Lunch: '??',
+    Snack: '?',
+    Dinner: '??',
+    Night: '??'
+  }
+
+  meal[0] = icons[meal[0]]
+
+  return [
+    meal,
+    ['???', 'Something spicy', 'Find something spicy within my budget'],
+    ['?', 'Quick delivery', 'Find food that arrives within 30 minutes'],
+    ['??', 'Personalized meals', 'Recommend dishes matching my preferences']
+  ]
+
+}
+
 
 const money = value =>
   value == null ? '—' : Number(value).toLocaleString('en-IN', {
@@ -352,7 +422,10 @@ function DishChoices({ calls, reply, loading, sendMessage }) {
   )
 }
 
-function ChatDashboard({ profile, token, onLogout }) {
+function ChatDashboard({ profile: initialProfile, token, onLogout }) {
+
+  const [profile, setProfile] = useState(initialProfile)
+  const suggestions = getSuggestions()
 
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
@@ -557,7 +630,25 @@ function ChatDashboard({ profile, token, onLogout }) {
           activePanel === 'profile' ? 'block' : 'hidden'
         } xl:block order-2 xl:order-1 min-h-0 overflow-y-auto rounded-3xl bg-white border border-stone-200 p-5`}>
 
-          <h2 className="font-bold text-lg mb-5">Your preferences</h2>
+          <h2 className="font-bold text-lg mb-5">Your profile</h2>
+
+          {profile.email && (
+            <ProfileEditor
+              profile={profile}
+              token={token}
+              disabled={loading}
+              onSaved={updated => {
+                setProfile(updated)
+                setCart(previous => previous ? {
+                  ...previous,
+                  budget: updated.budget,
+                  remaining_budget: updated.budget - previous.total
+                } : previous)
+              }}
+            />
+          )}
+
+
 
           <div className="space-y-4 text-sm">
 
@@ -814,6 +905,16 @@ function ChatDashboard({ profile, token, onLogout }) {
 
               </div>
             )}
+
+            <VoiceControls
+              disabled={loading}
+              onTranscript={text => setInput(text.slice(0, 2000))}
+              lastReply={
+                messages
+                  .filter(message => message.role === 'assistant')
+                  .at(-1)?.content || ''
+              }
+            />
 
             <form
               onSubmit={event => {

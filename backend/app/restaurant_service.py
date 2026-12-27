@@ -57,10 +57,22 @@ def search_restaurants(
     min_spice_level: int = None,
     max_eta_minutes: int = None,
     max_total: int = None,
-    quantity: int = 1
+    quantity: int = 1,
+    min_rating: float = None,
+    min_dish_rating: float = None,
+    veg_type: str = None
 ):
 
-    if quantity < 1:
+    if min_rating is not None and not 0 <= min_rating <= 5:
+        return []
+
+    if min_dish_rating is not None and not 0 <= min_dish_rating <= 5:
+        return []
+
+    if veg_type is not None and veg_type not in ("veg", "egg", "nonveg"):
+        return []
+
+    if quantity < 1 or quantity > 20:
         return []
 
     if max_total is not None and max_total <= 0:
@@ -101,6 +113,11 @@ def search_restaurants(
             Restaurant.cuisine.ilike(f"%{cuisine}%")
         )
 
+    if min_rating is not None:
+        statement = statement.where(
+            Restaurant.rating >= min_rating
+        )
+
     restaurants = db.scalars(statement).all()
 
     results = []
@@ -114,6 +131,12 @@ def search_restaurants(
             allowed, _ = validate_dish(user, dish)
 
             if not allowed:
+                continue
+
+            if veg_type and dish.veg_type != veg_type:
+                continue
+
+            if min_dish_rating is not None and dish.rating < min_dish_rating:
                 continue
 
             total = (

@@ -142,6 +142,8 @@ Twiggy-Genie-food-ordering-hackathon/
       database.py
       schemas.py
       auth.py
+      account_api.py
+      mcp_types.py
       safety.py
       pricing.py
       eta_service.py
@@ -159,6 +161,9 @@ Twiggy-Genie-food-ordering-hackathon/
         LandingPage.jsx
         Onboarding.jsx
         ChatDashboard.jsx
+        AccountAccess.jsx
+        ProfileEditor.jsx
+        VoiceControls.jsx
     public/
       food-hero.png
 
@@ -173,6 +178,9 @@ Twiggy-Genie-food-ordering-hackathon/
     test_indirect_injection.py
     test_mcp_security.py
     test_agent.py
+    test_accounts.py
+    test_cart_updates.py
+    test_multiturn.py
 
   evals/
     run_evals.py
@@ -190,7 +198,7 @@ The local dataset directory and actual environment credentials are excluded from
 
 ## 5. Data Model
 
-The database contains eight primary tables.
+The database contains nine primary tables.
 
 ```mermaid
 erDiagram
@@ -198,6 +206,7 @@ erDiagram
     RESTAURANTS ||--o{ DISHES : offers
 
     USERS ||--o| CARTS : owns
+    USERS ||--o| USER_ACCOUNTS : has
 
     CARTS ||--o{ CART_ITEMS : contains
 
@@ -248,6 +257,14 @@ erDiagram
         decimal budget
         string token_hash UK
         datetime created_at
+    }
+
+    USER_ACCOUNTS {
+        uuid user_id PK
+        string email UK
+        string password_hash
+        string name
+        string address
     }
 
     CARTS {
@@ -308,6 +325,7 @@ The diagram summarizes the important fields; the full schema is defined in backe
 | restaurants | Restaurant catalogue and availability |
 | dishes | Menu records, prices and dietary metadata |
 | users | Preferences, budget and hashed authentication token |
+| user_accounts | Registered identity, password hash, name and address |
 | carts | User-specific cart ownership |
 | cart_items | Dish selections and quantities |
 | order_confirmations | Checkout snapshots and confirmation state |
@@ -575,7 +593,7 @@ controlled indirect prompt injection test passed.
 
 The evaluator supports targeted intent selection through
 --ids. Recorded evaluation findings are documented in
-evals/MANUAL_REVIEW.md.
+evals/SUBMISSION_MANUAL_REVIEW.md.
 
 Evaluation limitations and actual recorded benchmark results are disclosed in README.md.
 
@@ -589,3 +607,58 @@ Evaluation limitations and actual recorded benchmark results are disclosed in RE
 - Independent scaling of API and inference workloads
 - Authorized real-world restaurant and logistics integrations
 
+
+
+## 16. Registered Accounts and Profile Management
+
+Registered accounts use salted PBKDF2-SHA256 password hashing.
+Authentication uses per-user bearer tokens with login rotation
+and logout invalidation.
+
+Users can edit preferences and review them after login.
+Profile changes are validated against existing cart contents.
+Incompatible changes are rejected and stale confirmations
+are invalidated.
+
+Existing databases without the account name column require
+this additive migration:
+
+    ALTER TABLE user_accounts
+    ADD COLUMN IF NOT EXISTS name VARCHAR(100);
+
+## 17. Extended Commerce and MCP Contracts
+
+All eight required MCP tool names remain unchanged.
+
+Typed input and output schemas define structured tool contracts.
+
+Discovery supports dish name, cuisine, dietary type, rating,
+spice level, quantity, budget and delivery deadline filters.
+
+Cart operations support quantity updates, removal and atomic
+dish replacement. Unsafe updates are rejected.
+
+Orders above INR 2000 require additional explicit confirmation.
+
+## 18. Bonus Feature Architecture
+
+Voice input and output use browser speech APIs.
+Recognized speech remains editable before sending.
+
+Hinglish is supported by the agent instructions and deterministic
+confirmation and rejection handling.
+
+Time-based suggestions use IST and submit ordinary constrained
+discovery requests through the existing agent.
+
+## 19. Evaluation Evidence
+
+The latest full benchmark completed 39 of 40 intents.
+Automated success was 12.5 percent.
+AI-assisted manual review identified 28 additional passes,
+giving a combined assessment of 82.5 percent.
+
+No violations were detected across 15 automatically assessed cases.
+Unassessed cases cannot be assumed violation-free.
+
+Cost estimates use recorded token counts and configurable rates.

@@ -55,12 +55,18 @@ class EvalTokenResponse(BaseModel):
 # CART REQUEST SCHEMA
 
 class AddToCartRequest(BaseModel):
-    dish_id: str = Field(min_length=1)
-    quantity: int = Field(default=1, ge=1, le=20)
 
-class AddToCartRequest(BaseModel):
     dish_id: str = Field(min_length=1)
-    quantity: int = Field(default=1, ge=1, le=20)
+
+    quantity: int = Field(
+        default=1,
+        ge=0,
+        le=20
+    )
+
+    set_quantity: bool = False
+
+    replace_dish_id: str | None = None
     
 class PlaceOrderRequest(BaseModel):
     confirmation_id: UUID

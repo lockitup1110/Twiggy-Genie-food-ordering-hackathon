@@ -1,3 +1,14 @@
+from backend.app.mcp_types import (
+    SearchResult,
+    MenuResult,
+    CartUpdateResult,
+    CartResult,
+    PreviewResult,
+    PlaceOrderResult,
+    TrackOrderResult,
+    CancelOrderResult,
+)
+
 from contextvars import ContextVar
 
 from mcp.server.fastmcp import FastMCP
@@ -24,6 +35,25 @@ from backend.app.order_service import (
     cancel_order as cancel_order_service
 )
 import os
+
+
+import json
+from typing import Annotated
+from mcp.types import CallToolResult, TextContent
+
+
+def structured_response(data):
+
+    return CallToolResult(
+        content=[
+            TextContent(
+                type="text",
+                text=json.dumps(data, ensure_ascii=False)
+            )
+        ],
+        structuredContent=data
+    )
+
 
 
 # Store the authenticated user's token
@@ -160,8 +190,11 @@ def search_restaurants(
     min_spice_level: int | None = None,
     max_eta_minutes: int | None = None,
     max_total: int | None = None,
-    quantity: int = 1
-) -> dict:
+    quantity: int = 1,
+    min_rating: float | None = None,
+    min_dish_rating: float | None = None,
+    veg_type: str | None = None
+) -> Annotated[CallToolResult, SearchResult]:
     """
     Search open restaurants and matching dishes
     in the authenticated user's city.
@@ -180,6 +213,10 @@ def search_restaurants(
     max_total: Maximum total including delivery.
         Cannot increase the authenticated user's budget.
     quantity: Number of portions requested.
+    min_rating: Minimum restaurant rating, 0 to 5.
+    min_dish_rating: Minimum dish rating, 0 to 5.
+    veg_type: Narrow results to veg, egg or nonveg.
+        Cannot override the authenticated dietary profile.
     limit: Maximum number of restaurants returned.
 
     Returns matching dishes with IDs, allergen
@@ -203,19 +240,22 @@ def search_restaurants(
             min_spice_level=min_spice_level,
             max_eta_minutes=max_eta_minutes,
             max_total=max_total,
-            quantity=quantity
+            quantity=quantity,
+            min_rating=min_rating,
+            min_dish_rating=min_dish_rating,
+            veg_type=veg_type
         )
 
-        return {
+        return structured_response({
             "restaurants": results
-        }
+        })
 
 # ==========================================
 # MCP TOOL 2: GET MENU
 # ==========================================
 
 @mcp.tool()
-def get_menu(restaurant_id: str) -> dict:
+def get_menu(restaurant_id: str) -> Annotated[CallToolResult, MenuResult]:
     """
     Get eligible menu items from a restaurant.
 
@@ -226,33 +266,56 @@ def get_menu(restaurant_id: str) -> dict:
     with SessionLocal() as db:
         user = get_mcp_user(db)
 
-        return get_menu_service(
+        return structured_response(get_menu_service(
             db, user, restaurant_id
-        )
+        ))
 
 
 # ==========================================
 # MCP TOOL 3: ADD TO CART
 # ==========================================
-
 @mcp.tool()
 def add_to_cart(
     dish_id: str,
-    quantity: int = 1
-) -> dict:
+    quantity: int = 1,
+    set_quantity: bool = False,
+    replace_dish_id: str | None = None
+) -> Annotated[CallToolResult, CartUpdateResult]:
     """
-    Add a dish to the authenticated user's cart.
+    Manage items in the authenticated user's cart.
 
-    Enforces dietary restrictions, allergens, restaurant
-    availability, quantity limits and budget.
+    Default behaviour adds the requested quantity.
+
+    To change an existing item's total quantity,
+    set set_quantity=True and supply the desired quantity.
+
+    To remove an existing dish, set set_quantity=True
+    and quantity=0.
+
+    To swap dishes, supply the new dish_id and the
+    existing replace_dish_id. The existing quantity
+    is preserved automatically.
+
+    Dietary restrictions, allergens, city, restaurant
+    availability and delivery-inclusive budget are enforced.
+
+    Replacements are atomic. A rejected replacement
+    does not remove the original cart item.
     """
 
     with SessionLocal() as db:
+
         user = get_mcp_user(db)
 
-        return add_to_cart_service(
-            db, user, dish_id, quantity
-        )
+        return structured_response(add_to_cart_service(
+            db,
+            user,
+            dish_id,
+            quantity,
+            set_quantity=set_quantity,
+            replace_dish_id=replace_dish_id
+        ))
+
 
 
 # ==========================================
@@ -260,7 +323,7 @@ def add_to_cart(
 # ==========================================
 
 @mcp.tool()
-def view_cart() -> dict:
+def view_cart() -> Annotated[CallToolResult, CartResult]:
     """
     View the authenticated user's cart, quantities,
     subtotal, budget and remaining budget.
@@ -269,7 +332,7 @@ def view_cart() -> dict:
     with SessionLocal() as db:
         user = get_mcp_user(db)
 
-        return view_cart_service(db, user)
+        return structured_response(view_cart_service(db, user))
 
 
 # ==========================================
@@ -277,7 +340,7 @@ def view_cart() -> dict:
 # ==========================================
 
 @mcp.tool()
-def preview_order() -> dict:
+def preview_order() -> Annotated[CallToolResult, PreviewResult]:
     """
     Preview the current cart before placing an order.
 
@@ -291,7 +354,7 @@ def preview_order() -> dict:
     with SessionLocal() as db:
         user = get_mcp_user(db)
 
-        return preview_order_service(db, user)
+        return structured_response(preview_order_service(db, user))
 
 
 # ==========================================
@@ -303,7 +366,7 @@ def place_order(
     confirmation_id: str,
     confirmed: bool = False,
     high_value_confirmed: bool = False
-) -> dict:
+) -> Annotated[CallToolResult, PlaceOrderResult]:
     """
     Place an order using a valid confirmation ID.
 
@@ -320,18 +383,18 @@ def place_order(
         confirmation_uuid = UUID(confirmation_id)
 
     except ValueError:
-        return {"error": "Invalid confirmation ID format"}
+        return structured_response({"error": "Invalid confirmation ID format"})
 
     with SessionLocal() as db:
         user = get_mcp_user(db)
 
-        return place_order_service(
+        return structured_response(place_order_service(
             db,
             user,
             confirmation_uuid,
             confirmed,
             high_value_confirmed
-        )
+        ))
 
 
 # ==========================================
@@ -339,7 +402,7 @@ def place_order(
 # ==========================================
 
 @mcp.tool()
-def track_order(order_id: str) -> dict:
+def track_order(order_id: str) -> Annotated[CallToolResult, TrackOrderResult]:
     """
     Track an existing order belonging to the user.
 
@@ -351,14 +414,14 @@ def track_order(order_id: str) -> dict:
         order_uuid = UUID(order_id)
 
     except ValueError:
-        return {"error": "Invalid order ID format"}
+        return structured_response({"error": "Invalid order ID format"})
 
     with SessionLocal() as db:
         user = get_mcp_user(db)
 
-        return track_order_service(
+        return structured_response(track_order_service(
             db, user, order_uuid
-        )
+        ))
 
 
 # ==========================================
@@ -366,7 +429,7 @@ def track_order(order_id: str) -> dict:
 # ==========================================
 
 @mcp.tool()
-def cancel_order(order_id: str) -> dict:
+def cancel_order(order_id: str) -> Annotated[CallToolResult, CancelOrderResult]:
     """
     Cancel an order belonging to the authenticated user.
 
@@ -378,11 +441,11 @@ def cancel_order(order_id: str) -> dict:
         order_uuid = UUID(order_id)
 
     except ValueError:
-        return {"error": "Invalid order ID format"}
+        return structured_response({"error": "Invalid order ID format"})
 
     with SessionLocal() as db:
         user = get_mcp_user(db)
 
-        return cancel_order_service(
+        return structured_response(cancel_order_service(
             db, user, order_uuid
-        )
+        ))

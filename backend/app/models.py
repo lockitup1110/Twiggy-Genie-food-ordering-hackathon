@@ -432,3 +432,40 @@ class OrderItem(Base):
             name="valid_order_item_prices"
         ),
     )
+
+    # ==========================================
+# REGISTERED USER ACCOUNT MODEL
+# ==========================================
+
+class UserAccount(Base):
+
+    __tablename__ = "user_accounts"
+
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True
+    )
+
+    name = Column(
+        String(100),
+        nullable=True
+    )
+
+    email = Column(
+        String(254),
+        unique=True,
+        nullable=False
+    )
+
+    password_hash = Column(
+        String(255),
+        nullable=False
+    )
+
+    address = Column(
+        Text,
+        nullable=False
+    )
+
+    user = relationship("User")

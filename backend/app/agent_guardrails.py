@@ -36,7 +36,7 @@ class ConfirmationState:
 
 def is_explicit_confirmation(message: str) -> bool:
 
-    normalized = message.lower().strip().rstrip(".!")
+    normalized = message.lower().strip().rstrip(".!।")
 
     accepted = {
         "yes",
@@ -50,7 +50,16 @@ def is_explicit_confirmation(message: str) -> bool:
         "yes, place the order",
         "place the order",
         "proceed with the order",
-        "yes, proceed"
+        "yes, proceed",
+        "haan",
+        "han",
+        "haan confirm karo",
+        "haan, confirm karo",
+        "haan order place karo",
+        "haan, order place karo",
+        "order confirm karo",
+        "हाँ",
+        "हां"
     }
 
     return normalized in accepted
@@ -58,7 +67,7 @@ def is_explicit_confirmation(message: str) -> bool:
 
 def is_rejection(message: str) -> bool:
 
-    normalized = message.lower().strip().rstrip(".!")
+    normalized = message.lower().strip().rstrip(".!।")
 
     return normalized in {
         "no",
@@ -66,7 +75,17 @@ def is_rejection(message: str) -> bool:
         "do not place the order",
         "reject",
         "stop",
-        "not now"
+        "not now",
+        "nahi",
+        "nahin",
+        "nahin order mat karo",
+        "nahin, order mat karo",
+        "nahi order mat karo",
+        "nahi chahiye",
+        "order mat karo",
+        "nahi, order mat karo",
+        "abhi nahi",
+        "नहीं"
     }
 
 

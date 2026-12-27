@@ -97,84 +97,179 @@ def view_cart(db: Session, user: User):
 
 
 # Add dish to cart
+# Add, update, remove or replace a cart item
 def add_to_cart(
     db: Session,
     user: User,
     dish_id: str,
-    quantity: int = 1
+    quantity: int = 1,
+    set_quantity: bool = False,
+    replace_dish_id: str | None = None
 ):
 
-    # 1. Validate quantity
-    if quantity < 1 or quantity > 20:
+    if quantity < 0 or quantity > 20:
         return {"error": "Invalid quantity"}
 
-    # 2. Check whether dish exists
-    dish = db.get(Dish, dish_id)
+    if quantity == 0 and not set_quantity:
+        return {"error": "Invalid quantity"}
 
-    if dish is None:
-        return {"error": "Dish not found"}
+    if replace_dish_id and set_quantity:
+        return {"error": "Choose either replacement or quantity update"}
 
-    # 3. Validate diet, allergens and restaurant status
-    allowed, reason = validate_dish(user, dish)
-
-    if not allowed:
-        return {"error": reason}
-
-    # 4. Validate restaurant city
-    if dish.restaurant.city.lower() != user.city.lower():
-        return {
-            "error": "Restaurant is outside user's city"
-        }
+    if replace_dish_id == dish_id:
+        return {"error": "Select a different replacement dish"}
 
     try:
 
-        # Lock user row to serialize cart updates
+        # Serialize all cart changes for this user
         db.execute(
             select(User.id)
             .where(User.id == user.id)
             .with_for_update()
         )
 
-        # 5. Retrieve existing cart
         cart = get_cart(db, user)
 
-        # 6. Calculate new subtotal
-        current_subtotal = calculate_subtotal(cart)
+        existing = {
+            item.dish_id: item
+            for item in cart.items
+        } if cart else {}
 
-        additional_cost = dish.price * quantity
+        current = {
+            key: {
+                "dish": item.dish,
+                "quantity": item.quantity
+            }
+            for key, item in existing.items()
+        }
 
-        new_subtotal = current_subtotal + additional_cost
+        # Work on a proposed cart before modifying the database
+        proposed = {
+            key: dict(value)
+            for key, value in current.items()
+        }
 
-        # Include delivery charges
-        restaurant_ids = get_cart_restaurants(cart)
+        # Remove an existing item
+        if set_quantity and quantity == 0:
 
-        restaurant_ids.add(dish.restaurant_id)
+            if dish_id not in proposed:
+                db.rollback()
+                return {"error": "Dish is not in your cart"}
+
+            del proposed[dish_id]
+
+        else:
+
+            dish = db.get(Dish, dish_id)
+
+            if dish is None:
+                db.rollback()
+                return {"error": "Dish not found"}
+
+            allowed, reason = validate_dish(user, dish)
+
+            if not allowed:
+                db.rollback()
+                return {"error": reason}
+
+            if dish.restaurant.city.lower() != user.city.lower():
+
+                db.rollback()
+
+                return {
+                    "error": "Restaurant is outside user's city"
+                }
+
+            previous_quantity = (
+                proposed[dish_id]["quantity"]
+                if dish_id in proposed else 0
+            )
+
+            if replace_dish_id:
+
+                if replace_dish_id not in proposed:
+
+                    db.rollback()
+
+                    return {
+                        "error": "Dish to replace is not in your cart"
+                    }
+
+                # Preserve the number of portions being replaced
+                replacement_quantity = proposed[
+                    replace_dish_id
+                ]["quantity"]
+
+                del proposed[replace_dish_id]
+
+                new_quantity = (
+                    previous_quantity
+                    + replacement_quantity
+                )
+
+            elif set_quantity:
+
+                if dish_id not in proposed:
+                    db.rollback()
+                    return {"error": "Dish is not in your cart"}
+
+                new_quantity = quantity
+
+            else:
+
+                new_quantity = previous_quantity + quantity
+
+            if new_quantity > 20:
+
+                db.rollback()
+
+                return {
+                    "error": "Maximum quantity per dish is 20"
+                }
+
+            proposed[dish_id] = {
+                "dish": dish,
+                "quantity": new_quantity
+            }
+
+        # Calculate the proposed delivery-inclusive total
+        subtotal = sum(
+            (
+                item["dish"].price * item["quantity"]
+                for item in proposed.values()
+            ),
+            Decimal("0.00")
+        )
+
+        restaurant_ids = {
+            item["dish"].restaurant_id
+            for item in proposed.values()
+        }
 
         delivery_fee = calculate_delivery_fee(
             restaurant_ids
         )
 
-        new_total = calculate_total(
-            new_subtotal,
+        total = calculate_total(
+            subtotal,
             restaurant_ids
         )
 
-        # 7. Enforce delivery-inclusive budget
-        if new_total > user.budget:
+        if total > user.budget:
+
+            budget = float(user.budget)
 
             db.rollback()
 
             return {
                 "error": "Budget exceeded including delivery fee",
-                "current_subtotal": float(current_subtotal),
-                "additional_cost": float(additional_cost),
-                "requested_subtotal": float(new_subtotal),
+                "requested_subtotal": float(subtotal),
                 "delivery_fee": float(delivery_fee),
-                "requested_total": float(new_total),
-                "budget": float(user.budget)
+                "requested_total": float(total),
+                "budget": budget
             }
 
-        # 8. Create cart if it does not exist
+        # Create cart only after validation
         if cart is None:
 
             cart = Cart(user_id=user.id)
@@ -182,30 +277,29 @@ def add_to_cart(
             db.add(cart)
             db.flush()
 
-        # 9. Check whether dish is already in cart
-        existing_item = db.scalar(
-            select(CartItem).where(
-                CartItem.cart_id == cart.id,
-                CartItem.dish_id == dish_id
-            )
-        )
+        # Remove deleted or replaced items
+        for key, item in existing.items():
 
-        # 10. Update quantity or create new item
-        if existing_item:
+            if key not in proposed:
+                db.delete(item)
 
-            existing_item.quantity += quantity
+        # Persist updated quantities and new items
+        for key, item in proposed.items():
 
-        else:
+            if key in existing:
 
-            new_item = CartItem(
-                cart_id=cart.id,
-                dish_id=dish_id,
-                quantity=quantity
-            )
+                existing[key].quantity = item["quantity"]
 
-            db.add(new_item)
+            else:
 
-        # 11. Save changes
+                db.add(
+                    CartItem(
+                        cart_id=cart.id,
+                        dish_id=key,
+                        quantity=item["quantity"]
+                    )
+                )
+
         db.commit()
 
     except Exception:
@@ -213,8 +307,16 @@ def add_to_cart(
         db.rollback()
         raise
 
-    # 12. Return updated cart
+    if replace_dish_id:
+        message = "Dish replaced successfully"
+    elif set_quantity and quantity == 0:
+        message = "Dish removed successfully"
+    elif set_quantity:
+        message = "Quantity updated successfully"
+    else:
+        message = "Dish added successfully"
+
     return {
-        "message": "Dish added successfully",
+        "message": message,
         "cart": view_cart(db, user)
     }

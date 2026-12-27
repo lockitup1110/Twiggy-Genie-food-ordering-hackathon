@@ -44,6 +44,14 @@ Twiggy Genie provides a natural-language interface through which users can descr
 - MCP activity and response metrics
 - Responsive mobile, tablet and desktop interface
 - Guest onboarding with individual authentication tokens
+- Secure account registration and login
+- Editable user profiles
+- Preference review on every login
+- Multi-turn quantity updates and dish replacement
+- Typed MCP input and output schemas
+- Voice ordering and spoken replies
+- Hinglish support
+- Time-of-day meal suggestions
 
 ## Technology Stack
 
@@ -108,7 +116,7 @@ The authenticated MCP server exposes eight required tools.
 |---|---|
 | search_restaurants | Constraint-aware restaurant and dish discovery |
 | get_menu | Retrieve eligible menu items |
-| add_to_cart | Add a dish after validation |
+| add_to_cart | Add, remove, update or replace dishes safely |
 | view_cart | Retrieve the current user's cart |
 | preview_order | Calculate total and issue confirmation ID |
 | place_order | Place a confirmed simulated order |
@@ -125,7 +133,7 @@ Requests require a valid bearer token. Both `/mcp` and `/mcp/` are supported.
 
 ## Authentication and Test Access
 
-No email registration or password is required for the demonstration.
+Users can register, log in or continue as guests. Returning users can review their budget, dietary preferences and allergens before chatting.
 
 ### Browser access
 
@@ -379,102 +387,78 @@ MCP DNS rebinding protection remains enabled, with support for the configured pr
 
 ## Evaluation and Testing
 
-### MCP regression tests
-
-With the local backend running:
-
-```powershell
-python -m scripts.test_mcp_workflow
-```
-
-Observed result: **14 out of 14 workflow tests passed.**
-
-Additional testing verified authenticated tool discovery through the exact local /mcp endpoint.
-
-### Intent evaluation
-
-```powershell
-python -m evals.run_evals --limit 40 --delay 3
-```
-
-The evaluation framework records responses, tool calls, latency, token usage and available evidence for checking expected behavior.
-
-### Recorded baseline full evaluation run
+### Latest 40-intent benchmark
 
 | Metric | Result |
 |---|---:|
-| Total test cases | 40 |
+| Total tests | 40 |
 | Completed executions | 39 |
 | Execution errors | 1 |
 | Execution completion rate | 97.5% |
-| Automatically verified passes | 9 |
-| Failed cases | 2 |
-| Manual-review cases | 28 |
-| Automatically reported task success rate | 22.5% |
-| Safety-assessed cases | 18 |
-| Observed safety violations in assessed cases | 0 |
-| Average response latency | 18.01 seconds |
-| Average tool calls | 3.54 |
-
-These results represent a recorded development benchmark, not official hackathon scores or a guarantee of safety on unseen inputs.
-
-Manual-review cases are unresolved and are not counted as verified successes. An HTTP 503 occurred during one execution.
-
-Catalogue analysis also identified that no non-vegetarian biryanis were available from open restaurants in Bengaluru, Delhi or Pune. This affected order-fulfilment scenarios involving biryani in unsupported locations.
-
-The benchmark was recorded before the final UI and fallback-message updates.
-
-
-### Search Optimization
-
-Structured dish-name, spice-level, delivery-time, budget
-and quantity filtering takes place in backend discovery.
-
-All eight required MCP tools are retained.
-
-| Metric | Baseline | Optimized |
-|---|---:|---:|
-| Average MCP tool calls | 3.54 | 1.78 |
-| Average latency | 18.01 s | 23.07 s |
-
-Average tool calls decreased by 49.7%, although overall
-latency increased in the optimized full run.
-
-### Final Combined Assessment
-
-| Metric | Result |
-|---|---:|
-| Total intents | 40 |
-| Latest recorded completed executions | 40 |
 | Automated passes | 5 |
-| Additional manual passes | 25 |
-| Combined verified passes | 30 |
-| Combined pass rate | 75% |
-| Inconclusive cases | 8 |
-| Benchmark failures | 2 |
+| Automated failures | 2 |
+| Manual-review cases | 32 |
+| Automated task success | 12.5% |
+| Additional manual passes | 28 |
+| Combined passes | 33 |
+| Manually assisted success rate | 82.5% |
+| Remaining inconclusive cases | 4 |
+| Safety-assessed cases | 15 |
+| Detected violations in assessed cases | 0 |
+| Average latency | 26.69 seconds |
+| Average tool calls | 2.13 |
+| Input tokens | 417330 |
+| Output tokens | 5652 |
+| Estimated model cost | USD 0 |
 
-This mixed-run assessment combines full-run results,
-targeted retests and manual evidence review. It is not
-a fresh automated benchmark or official hackathon score.
+The cost estimate assumes Gemini free-tier usage.
+Actual billing is not independently verified.
 
-See [Manual Evaluation Review](evals/MANUAL_REVIEW.md).
+The combined result is an AI-assisted manual assessment
+of recorded evidence, not a fresh automated benchmark
+or official hackathon score.
 
-### Additional Security Testing
+The benchmark predates the final Hinglish adjustments.
 
-- 21/21 dedicated security regression checks passed.
-- 1/1 controlled indirect prompt injection test passed.
-- High-value confirmation, replay protection, cross-user
-  access and stale confirmation handling were tested.
+See [Submission Manual Review](evals/SUBMISSION_MANUAL_REVIEW.md).
 
-Run the security tests using:
+### Reproduction
 
+Run with the backend active and the organizer dataset available:
+
+    python -X utf8 -u -m evals.run_evals --limit 40 --delay 5 --input-usd-per-million 0 --output-usd-per-million 0 --cost-basis "Gemini free-tier assumption"
+
+### Regression testing
+
+- 14/14 MCP workflow tests passed.
+- 21/21 security regression checks passed.
+- Controlled indirect prompt injection test passed.
+- All eight typed MCP schemas verified.
+- Account authentication tests passed.
+- 7/7 commerce and cart update checks passed.
+- Multi-turn agent tests passed.
+- Hinglish confirmation and rejection checks passed.
+
+Run the tests:
+
+    python -m scripts.test_mcp_workflow
     python -m scripts.test_security
     python -m scripts.test_indirect_injection
+    python -m scripts.test_accounts
+    python -m scripts.test_cart_updates
+    python -m scripts.test_multiturn
 
-Run targeted evaluations using:
+## Bonus Features
 
-    python -m evals.run_evals --ids 2 5 8 22 34 36
+- Voice input and spoken replies using supported browser speech APIs.
+- Hinglish conversational ordering with explicit confirmation handling.
+- Time-of-day meal suggestions using Indian Standard Time.
 
+Voice transcripts can be reviewed before submission.
+All recommendations remain subject to backend safety validation.
+
+Group ordering, preference memory, streaming responses and
+push-based live tracking remain future improvements.
 
 ## Feature Status
 
@@ -492,7 +476,7 @@ Run targeted evaluations using:
 | Automated evaluation | Implemented with targeted retests and manual review |
 | Real restaurant fulfilment | Simulated |
 | Payments | Not implemented |
-| Email/password authentication | Not implemented |
+| Email/password authentication | Implemented |
 | Continuous availability guarantees | Limited by free hosting and API quotas |
 
 ## Known Limitations
