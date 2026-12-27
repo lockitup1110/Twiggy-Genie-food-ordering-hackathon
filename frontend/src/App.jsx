@@ -1,21 +1,39 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import LandingPage from './components/LandingPage'
 import Onboarding from './components/Onboarding'
 import ChatDashboard from './components/ChatDashboard'
 import AccountAccess from './components/AccountAccess'
+import GroupOrdering from './components/GroupOrdering'
 
 function App() {
 
-  const [screen, setScreen] = useState('landing')
+  const [inviteCode, setInviteCode] = useState(
+    () => new URLSearchParams(
+      window.location.hash.slice(1)
+    ).get('group')
+  )
+
+  const [screen, setScreen] = useState(
+    () => inviteCode ? 'account' : 'landing'
+  )
+
   const [profile, setProfile] = useState(null)
   const [token, setToken] = useState(null)
+  const [chatVersion, setChatVersion] = useState(0)
 
   function handleOnboardingComplete(userProfile, userToken) {
-
     setProfile(userProfile)
     setToken(userToken)
-    setScreen('chat')
+    setScreen(inviteCode ? 'group' : 'chat')
+  }
 
+  function clearInvite() {
+    setInviteCode(null)
+
+    window.history.replaceState(
+      null, '',
+      window.location.pathname + window.location.search
+    )
   }
 
   async function handleLogout() {
@@ -24,34 +42,27 @@ function App() {
 
     setProfile(null)
     setToken(null)
+    clearInvite()
     setScreen('landing')
 
     if (currentToken) {
-
       try {
-
         await fetch('/api/auth/logout', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${currentToken}`
           }
         })
-
       } catch {
-
-        // The local session is cleared even if the server is unreachable.
-
+        // Local session is already cleared.
       }
     }
   }
 
   return (
     <>
-
       {screen === 'landing' && (
-        <LandingPage
-          onStart={() => setScreen('account')}
-        />
+        <LandingPage onStart={() => setScreen('account')} />
       )}
 
       {screen === 'account' && (
@@ -69,14 +80,34 @@ function App() {
         />
       )}
 
-      {screen === 'chat' && profile && token && (
-        <ChatDashboard
-          profile={profile}
-          token={token}
-          onLogout={handleLogout}
-        />
-      )}
+      {profile && token && (
+        <>
+          <div style={{ display: screen === 'chat' ? 'block' : 'none' }}>
+            <ChatDashboard
+              key={chatVersion}
+              profile={profile}
+              token={token}
+              onLogout={handleLogout}
+              onGroup={() => setScreen('group')}
+            />
+          </div>
 
+          <div style={{ display: screen === 'group' ? 'block' : 'none' }}>
+            <GroupOrdering
+              profile={profile}
+              token={token}
+              active={screen === 'group'}
+              inviteCode={inviteCode}
+              onInviteUsed={clearInvite}
+              onBack={() => setScreen('chat')}
+              onCheckout={() => {
+                setChatVersion(previous => previous + 1)
+                setScreen('chat')
+              }}
+            />
+          </div>
+        </>
+      )}
     </>
   )
 }

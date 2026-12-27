@@ -52,6 +52,7 @@ Twiggy Genie provides a natural-language interface through which users can descr
 - Voice ordering and spoken replies
 - Hinglish support
 - Time-of-day meal suggestions
+- Shared-link group ordering with custom group names
 
 ## Technology Stack
 
@@ -457,8 +458,36 @@ Run the tests:
 Voice transcripts can be reviewed before submission.
 All recommendations remain subject to backend safety validation.
 
-Group ordering, preference memory, streaming responses and
-push-based live tracking remain future improvements.
+Preference memory, streaming responses and push-based live tracking remain future improvements.
+
+### Shared-link group ordering
+
+- Create a group with a custom name and shared budget.
+- Invite up to 10 authenticated participants through a shareable link.
+- Invitations expire after two hours.
+- Participants select dishes and modify only their own quantities.
+- Shared cart updates through five-second polling.
+- Backend validates individual and host dietary and allergen constraints.
+- Shared budget includes delivery charges.
+- Only the host can transfer selections into their empty personal cart.
+- Final placement uses the existing order preview and confirmation flow.
+
+Group discovery uses structured menu search rather than a separate AI chat.
+All orders remain simulated.
+
+### Group regression results
+
+- 14/14 group workflow and access-control tests passed.
+- 3/3 group dietary and allergen safety checks passed.
+
+Run:
+
+    python -m scripts.test_group_ordering
+    python -m scripts.test_group_safety
+
+### Group database setup
+
+    python -m scripts.init_group_db
 
 ## Feature Status
 

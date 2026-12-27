@@ -1,3 +1,4 @@
+from backend.app import group_models
 from backend.app.database import Base, engine
 
 from backend.app.models import (

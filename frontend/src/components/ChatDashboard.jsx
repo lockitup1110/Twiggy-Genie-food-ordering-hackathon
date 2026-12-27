@@ -422,7 +422,7 @@ function DishChoices({ calls, reply, loading, sendMessage }) {
   )
 }
 
-function ChatDashboard({ profile: initialProfile, token, onLogout }) {
+function ChatDashboard({ profile: initialProfile, token, onLogout, onGroup }) {
 
   const [profile, setProfile] = useState(initialProfile)
   const suggestions = getSuggestions()
@@ -585,6 +585,12 @@ function ChatDashboard({ profile: initialProfile, token, onLogout }) {
             Profile protection enabled
           </span>
 
+          <button
+            type="button"
+            onClick={onGroup}
+            disabled={loading}
+            className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
+          >Group order</button>
           <button
             onClick={onLogout}
             disabled={loading}

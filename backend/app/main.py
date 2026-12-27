@@ -267,6 +267,10 @@ def cancel_user_order(
     return cancel_order(db, user, order_id)
 
 # Mount authenticated MCP server
+from backend.app.group_api import router as group_router
+
+app.include_router(group_router)
+
 app.mount(
     "/mcp",
     MCPAuthMiddleware(

@@ -143,6 +143,8 @@ Twiggy-Genie-food-ordering-hackathon/
       schemas.py
       auth.py
       account_api.py
+      group_api.py
+      group_models.py
       mcp_types.py
       safety.py
       pricing.py
@@ -181,6 +183,9 @@ Twiggy-Genie-food-ordering-hackathon/
     test_accounts.py
     test_cart_updates.py
     test_multiturn.py
+    init_group_db.py
+    test_group_ordering.py
+    test_group_safety.py
 
   evals/
     run_evals.py
@@ -198,7 +203,7 @@ The local dataset directory and actual environment credentials are excluded from
 
 ## 5. Data Model
 
-The database contains nine primary tables.
+The database contains twelve primary tables.
 
 ```mermaid
 erDiagram
@@ -326,6 +331,9 @@ The diagram summarizes the important fields; the full schema is defined in backe
 | dishes | Menu records, prices and dietary metadata |
 | users | Preferences, budget and hashed authentication token |
 | user_accounts | Registered identity, password hash, name and address |
+| group_orders | Host, name, invitation hash, budget, expiry and transfer state |
+| group_members | Authenticated participants and display names |
+| group_items | Participant-owned dish selections and quantities |
 | carts | User-specific cart ownership |
 | cart_items | Dish selections and quantities |
 | order_confirmations | Checkout snapshots and confirmation state |
@@ -662,3 +670,35 @@ No violations were detected across 15 automatically assessed cases.
 Unassessed cases cannot be assumed violation-free.
 
 Cost estimates use recorded token counts and configurable rates.
+
+
+## 20. Shared-Link Group Ordering
+
+Group ordering uses a separate authenticated REST API.
+
+Data relationships:
+
+    User -> GroupOrder -> GroupMember -> GroupItem
+
+Invitations contain a randomly generated code. Only its hash is
+stored in the database. Invitations expire after two hours.
+
+Group access requires authenticated membership. Every participant
+owns their own selections. Maximum capacity is ten participants.
+
+Group mutations use database row locks. The backend validates
+participant and host restrictions, restaurant availability,
+individual budgets and shared delivery-inclusive pricing.
+
+Only the host can atomically transfer group selections to an empty
+personal cart. The group then becomes read-only. Order placement
+requires a separate valid preview and explicit confirmation.
+
+The frontend refreshes shared-cart state every five seconds.
+Group discovery is structured catalogue search, while final checkout
+reuses the existing conversational assistant and order service.
+
+The implementation does not introduce additional mandatory MCP tools.
+
+Tests: fourteen group workflow checks and three additional
+dietary/allergen checks.
