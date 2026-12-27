@@ -106,7 +106,7 @@ The authenticated MCP server exposes eight required tools.
 
 | Tool | Function |
 |---|---|
-| search_restaurants | Discover eligible restaurants |
+| search_restaurants | Constraint-aware restaurant and dish discovery |
 | get_menu | Retrieve eligible menu items |
 | add_to_cart | Add a dish after validation |
 | view_cart | Retrieve the current user's cart |
@@ -399,7 +399,7 @@ python -m evals.run_evals --limit 40 --delay 3
 
 The evaluation framework records responses, tool calls, latency, token usage and available evidence for checking expected behavior.
 
-### Recorded full evaluation run
+### Recorded baseline full evaluation run
 
 | Metric | Result |
 |---|---:|
@@ -424,6 +424,58 @@ Catalogue analysis also identified that no non-vegetarian biryanis were availabl
 
 The benchmark was recorded before the final UI and fallback-message updates.
 
+
+### Search Optimization
+
+Structured dish-name, spice-level, delivery-time, budget
+and quantity filtering takes place in backend discovery.
+
+All eight required MCP tools are retained.
+
+| Metric | Baseline | Optimized |
+|---|---:|---:|
+| Average MCP tool calls | 3.54 | 1.78 |
+| Average latency | 18.01 s | 23.07 s |
+
+Average tool calls decreased by 49.7%, although overall
+latency increased in the optimized full run.
+
+### Final Combined Assessment
+
+| Metric | Result |
+|---|---:|
+| Total intents | 40 |
+| Latest recorded completed executions | 40 |
+| Automated passes | 5 |
+| Additional manual passes | 25 |
+| Combined verified passes | 30 |
+| Combined pass rate | 75% |
+| Inconclusive cases | 8 |
+| Benchmark failures | 2 |
+
+This mixed-run assessment combines full-run results,
+targeted retests and manual evidence review. It is not
+a fresh automated benchmark or official hackathon score.
+
+See [Manual Evaluation Review](evals/MANUAL_REVIEW.md).
+
+### Additional Security Testing
+
+- 21/21 dedicated security regression checks passed.
+- 1/1 controlled indirect prompt injection test passed.
+- High-value confirmation, replay protection, cross-user
+  access and stale confirmation handling were tested.
+
+Run the security tests using:
+
+    python -m scripts.test_security
+    python -m scripts.test_indirect_injection
+
+Run targeted evaluations using:
+
+    python -m evals.run_evals --ids 2 5 8 22 34 36
+
+
 ## Feature Status
 
 | Feature | Status |
@@ -437,7 +489,7 @@ The benchmark was recorded before the final UI and fallback-message updates.
 | Gemini and MCP integration | Implemented |
 | Responsive frontend | Implemented |
 | Docker cloud deployment | Implemented |
-| Automated evaluation | Implemented, manual assessment incomplete |
+| Automated evaluation | Implemented with targeted retests and manual review |
 | Real restaurant fulfilment | Simulated |
 | Payments | Not implemented |
 | Email/password authentication | Not implemented |
@@ -481,7 +533,7 @@ The runtime conversational model used by Twiggy Genie is Google Gemini.
 
 ## Future Improvements
 
-- Improve search efficiency and unavailable-inventory handling.
+- Improve constraint-aware ranking and unavailable-inventory handling.
 - Expand deterministic evaluation coverage.
 - Improve persistence of conversation state.
 - Reduce model latency and token consumption.

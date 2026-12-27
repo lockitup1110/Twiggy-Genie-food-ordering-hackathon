@@ -1,4 +1,5 @@
 import argparse
+import sys
 import asyncio
 import json
 import csv
@@ -147,7 +148,7 @@ async def run_intent(client, intent):
 
         result["execution_status"] = "error"
         result["error"] = (
-            f"HTTP {error.response.status_code}"
+            f"HTTP {error.response.status_code} at {error.request.url.path}"
         )
 
     except Exception as error:
@@ -249,7 +250,7 @@ def generate_summary(results):
 
 
 # Save results after every test
-def save_results(results):
+def save_results(results, results_file=RESULTS_FILE, csv_file=CSV_FILE):
 
     report = {
         "generated_at": datetime.now(
@@ -261,7 +262,7 @@ def save_results(results):
     }
 
     with open(
-        RESULTS_FILE, "w", encoding="utf-8"
+        results_file, "w", encoding="utf-8"
     ) as file:
 
         json.dump(
@@ -285,7 +286,7 @@ def save_results(results):
     ]
 
     with open(
-        CSV_FILE,
+        csv_file,
         "w",
         newline="",
         encoding="utf-8-sig"
@@ -318,12 +319,44 @@ async def main():
         default=3
     )
 
+    parser.add_argument(
+        "--ids",
+        nargs="+",
+        type=int,
+        help="Run only the specified intent IDs"
+    )
+
     args = parser.parse_args()
 
     if args.limit < 1 or args.delay < 0:
         parser.error("Invalid limit or delay")
 
-    intents = load_intents()[:args.limit]
+    all_intents = load_intents()
+
+    if args.ids:
+        requested_ids = set(args.ids)
+
+        intents = [
+            intent for intent in all_intents
+            if intent["id"] in requested_ids
+        ]
+
+        found_ids = {intent["id"] for intent in intents}
+
+        if found_ids != requested_ids:
+            parser.error("One or more intent IDs do not exist")
+
+        suffix = "_".join(
+            str(i) for i in sorted(requested_ids)
+        )
+
+        results_file = ROOT / "evals" / f"targeted_{suffix}.json"
+        csv_file = ROOT / "evals" / f"targeted_{suffix}.csv"
+
+    else:
+        intents = all_intents[:args.limit]
+        results_file = RESULTS_FILE
+        csv_file = CSV_FILE
 
     results = []
 
@@ -351,6 +384,9 @@ async def main():
 
             results.append(result)
 
+            # Save before printing to prevent losing evidence
+            save_results(results, results_file, csv_file)
+
             print(
                 f"Execution: "
                 f"{result['execution_status']}"
@@ -371,7 +407,6 @@ async def main():
             if result["error"]:
                 print(f"Error: {result['error']}")
 
-            save_results(results)
 
             if index < len(intents):
                 await asyncio.sleep(args.delay)
@@ -385,9 +420,15 @@ async def main():
         indent=2
     ))
 
-    print(f"\nJSON report: {RESULTS_FILE}")
-    print(f"CSV report: {CSV_FILE}")
+    print(f"\nJSON report: {results_file}")
+    print(f"CSV report: {csv_file}")
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(
+            encoding="utf-8",
+            errors="backslashreplace"
+        )
+
     asyncio.run(main())

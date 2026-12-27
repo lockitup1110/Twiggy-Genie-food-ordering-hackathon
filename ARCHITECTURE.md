@@ -107,6 +107,23 @@ Python services implement restaurant discovery, menu retrieval, cart operations 
 
 Safety and pricing checks are enforced by backend services rather than relying solely on model instructions.
 
+
+### Constraint-aware food discovery
+
+Restaurant discovery supports optional dish-name,
+spice-level, delivery deadline, budget and quantity filters.
+
+The backend applies authenticated profile restrictions
+and returns shortlisted matching dishes directly.
+
+All eight MCP tool names are preserved.
+
+The current implementation retrieves open restaurants
+and their menus for the user's city and filters candidates
+in Python. Larger catalogues would benefit from indexed
+database-level filtering.
+
+
 ### Persistence layer
 
 SQLAlchemy provides object-relational mapping between Python models and Supabase PostgreSQL.
@@ -127,6 +144,7 @@ Twiggy-Genie-food-ordering-hackathon/
       auth.py
       safety.py
       pricing.py
+      eta_service.py
       restaurant_service.py
       cart_service.py
       order_service.py
@@ -151,6 +169,8 @@ Twiggy-Genie-food-ordering-hackathon/
     test_gemini.py
     test_mcp.py
     test_mcp_workflow.py
+    test_security.py
+    test_indirect_injection.py
     test_mcp_security.py
     test_agent.py
 
@@ -549,6 +569,13 @@ The evaluation framework records:
 - Observed safety violations for assessed cases
 
 The recorded 14-step MCP workflow passed locally.
+
+The 21 dedicated security regression checks and one
+controlled indirect prompt injection test passed.
+
+The evaluator supports targeted intent selection through
+--ids. Recorded evaluation findings are documented in
+evals/MANUAL_REVIEW.md.
 
 Evaluation limitations and actual recorded benchmark results are disclosed in README.md.
 
